@@ -13,12 +13,20 @@
           <input id="revisioni" type="checkbox" checked />
           Segna le modifiche
         </label>
+        <div class="lettere" role="group" aria-label="Grandezza del testo">
+          <button id="rimpicciolisci" type="button" class="secondario" aria-label="Testo più piccolo">A−</button>
+          <button id="ingrandisci" type="button" class="secondario" aria-label="Testo più grande">A+</button>
+        </div>
         <button id="salva" type="button" disabled>Salva revisione</button>
         <button id="chiudi" type="button" class="secondario">Chiudi</button>
       </div>
     </header>
     <div id="toolbar"></div>
     <main id="editor"></main>
+    <aside id="nota" class="nota" aria-live="polite" hidden>
+      <p id="testo-nota"></p>
+      <button id="chiudi-nota" type="button">Chiudi la nota</button>
+    </aside>
     <footer class="piede">
       Per commentare: seleziona il testo e premi il fumetto che compare a lato.
       <a href="https://github.com/praticheflaiano/editor-tesi" target="_blank" rel="noopener" title="Licenza AGPL-3.0, basato su SuperDoc">Programma libero: codice sorgente</a>

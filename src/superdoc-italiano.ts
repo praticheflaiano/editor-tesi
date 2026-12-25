@@ -49,6 +49,21 @@ const TESTI: Array<[string, string]> = [
   ['"Go to " + toDisplayString', '"Vai a " + toDisplayString'],
   ['createTextVNode(" None "', 'createTextVNode("Nessuno"'],
   ['"Custom colors"', '"Altri colori"'],
+  ['"aria-label": "Clear color selection"', '"aria-label": "Nessun colore"'],
+  // Barra: comandi spenti, frecce accanto ai comandi, scelte dei menu
+  ['${unref(active) ? "selected" : "unset"}', '${unref(active) ? "attivo" : ""}'],
+  ['"(disabled)"', '"(qui non si può usare)"'],
+  ['`${unref(attributes).ariaLabel} options`', '`${unref(attributes).ariaLabel}: altre scelte`'],
+  ['`${ariaLabel.value} options`', '`${ariaLabel.value}: altre scelte`'],
+  ['`${item.attributes.value.ariaLabel} - ${option.label}`', '[item.attributes.value.ariaLabel, option.label].filter(Boolean).join(": ")'],
+  ['`Linked style - ${style.id ?? styleLabel(style)}`', '`Stile: ${styleLabel(style)}`'],
+  ['"aria-label": "Toolbar separator"', '"aria-label": "Separatore"'],
+  ['"aria-label": "Toolbar"', '"aria-label": "Comandi del testo"'],
+  // Ricerca: «3 di 12»
+  ['`${activeMatchIndex.value + 1} of ${matchCount.value}`', '`${activeMatchIndex.value + 1} di ${matchCount.value}`'],
+  // Commenti e modifiche accanto al testo
+  ['?? "Review item"', '?? "Commento o modifica"'],
+  ['|| "Review item"', '|| "Commento o modifica"'],
 ]
 
 /** Etichette lette dai lettori di schermo: SuperDoc non le prende da `toolbarTexts`. */
@@ -84,9 +99,127 @@ const ETICHETTE: Record<string, string> = {
   "Copy formatting": "Copia il formato",
   "Linked styles": "Stile del paragrafo",
   "Line height": "Interlinea",
+  "Opaque circle": "Cerchio pieno",
+  "Outline circle": "Cerchio vuoto",
+  "Opaque square": "Quadrato pieno",
+  "Add row before": "Aggiungi una riga sopra",
+  "Add row after": "Aggiungi una riga sotto",
+  "Add column before": "Aggiungi una colonna a sinistra",
+  "Add column after": "Aggiungi una colonna a destra",
+  "Delete row": "Togli la riga",
+  "Delete column": "Togli la colonna",
+  "Delete table": "Togli la tabella",
+  "Delete cell and table borders": "Togli i bordi",
+  "Merge cells": "Unisci le celle",
+  "Split cells": "Dividi la cella",
+  "Fix tables": "Ripara le tabelle",
 }
 
+/** I colori del testo e dell’evidenziatore: i loro nomi li dicono solo i lettori di schermo. */
+const COLORI: Record<string, string> = {
+  black: "nero",
+  "dark gray": "grigio scuro",
+  "medium gray": "grigio medio",
+  "light gray": "grigio chiaro",
+  "very light gray": "grigio molto chiaro",
+  "transparent gray": "grigio tenue",
+  white: "bianco",
+  "dark red": "rosso scuro",
+  red: "rosso",
+  "coral red": "rosso corallo",
+  "light red": "rosso chiaro",
+  "pale pink": "rosa pallido",
+  "transparent pink": "rosa tenue",
+  "bright pink": "rosa acceso",
+  "dark purple": "viola scuro",
+  purple: "viola",
+  orchid: "orchidea",
+  "light purple": "viola chiaro",
+  lavender: "lavanda",
+  "neon pink": "rosa fluorescente",
+  maroon: "bordeaux",
+  "red-orange": "rosso arancio",
+  "burnt orange": "arancione bruciato",
+  peach: "pesca",
+  "pale peach": "pesca pallido",
+  "transparent peach": "pesca tenue",
+  orange: "arancione",
+  olive: "oliva",
+  "mustard yellow": "giallo senape",
+  yellow: "giallo",
+  "light yellow": "giallo chiaro",
+  "very pale yellow": "giallo molto pallido",
+  "transparent yellow": "giallo tenue",
+  "neon yellow": "giallo fluorescente",
+  "forest green": "verde bosco",
+  green: "verde",
+  "medium green": "verde medio",
+  "light green": "verde chiaro",
+  mint: "menta",
+  "transparent mint": "menta tenue",
+  "bright teal": "verde acqua acceso",
+  "navy blue": "blu notte",
+  blue: "blu",
+  "sky blue": "celeste",
+  "cornflower blue": "blu fiordaliso",
+  "light blue": "azzurro",
+  "very light blue": "azzurro molto chiaro",
+  cyan: "ciano",
+  "deep purple": "viola profondo",
+  indigo: "indaco",
+  violet: "violetto",
+  "lavender pink": "rosa lavanda",
+  "light lilac": "lilla chiaro",
+  "transparent lilac": "lilla tenue",
+  "neon purple": "viola fluorescente",
+}
+
+/** Gli stili di base di Word: nel file il nome è sempre in inglese, qui si mostra come lo mostra Word in italiano. */
+const STILI: Record<string, string> = {
+  normal: "Normale",
+  title: "Titolo",
+  subtitle: "Sottotitolo",
+  "no spacing": "Nessuna spaziatura",
+  "body text": "Corpo testo",
+  "list paragraph": "Paragrafo elenco",
+  quote: "Citazione",
+  "intense quote": "Citazione intensa",
+  strong: "Enfasi (grassetto)",
+  emphasis: "Enfasi (corsivo)",
+  "subtle emphasis": "Enfasi delicata",
+  "intense emphasis": "Enfasi intensa",
+  "subtle reference": "Riferimento delicato",
+  "intense reference": "Riferimento intenso",
+  "book title": "Titolo del libro",
+  caption: "Didascalia",
+  bibliography: "Bibliografia",
+  header: "Intestazione",
+  footer: "Piè di pagina",
+  "footnote text": "Testo nota a piè di pagina",
+  "endnote text": "Testo nota di chiusura",
+  "toc heading": "Titolo sommario",
+  "table of figures": "Indice delle figure",
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [[`heading ${n}`, `Titolo ${n}`], [`toc ${n}`, `Sommario ${n}`]])),
+}
+
+/** Il nome di uno stile da mostrare. Va dentro il file di SuperDoc: `name` è il pezzo di codice che dà il nome originale. */
+const stile = (name: string) => `((name) => (${JSON.stringify(STILI)})[String(name).toLowerCase()] ?? name)(${name})`
+
+/** «Added footnote», «Deleted image»: li scrive il motore. Quello che non si conosce resta com’è. */
+const REVISIONI: Record<string, string> = {
+  footnote: "nota",
+  endnote: "nota di chiusura",
+  image: "immagine",
+  table: "tabella",
+}
+const revisione = (label: string) =>
+  `String(${label}).replace(/^(Added|Deleted) (\\w+)$/, (testo, verbo, cosa) => { const nome = (${JSON.stringify(REVISIONI)})[cosa]; return nome ? (verbo === "Added" ? "Aggiunta: " : "Tolta: ") + nome : testo; })`
+
 const COMPORTAMENTO: Array<[string, string]> = [
+  ["toDisplayString(comment.trackedChangeLabel)", `toDisplayString(${revisione("comment.trackedChangeLabel")})`],
+  ["return props.comment.trackedChangeLabel;", `return ${revisione("props.comment.trackedChangeLabel")};`],
+  ['(style) => style?.name ?? style?.id ?? "";', `(style) => ${stile('style?.name ?? style?.id ?? ""')};`],
+  ["const label = styleName || styleId;", `const label = ${stile("styleName || styleId")};`],
   // Un clic fuori dal riquadro cancellava il commento, la risposta o la correzione che si stava scrivendo: ora li conferma.
   [
     "\t\t\tif (isPendingNewComment.value) {\n\t\t\t\tcancelComment(proxy.$superdoc);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (!isDialogActive.value) return;",
@@ -112,12 +245,16 @@ export function correggi(code: string) {
     ...TESTI,
     ...Object.entries(ETICHETTE).map(([da, a]): [string, string] => [`ariaLabel: ${JSON.stringify(da)}`, `ariaLabel: ${JSON.stringify(a)}`]),
   ]
+  const cambiato = (pezzo: string) => new Error(`SuperDoc è cambiato: non trovo più ${JSON.stringify(pezzo)}. Controlla src/superdoc-italiano.ts.`)
   let text = code
   for (const [da, a] of pezzi) {
-    if (!text.includes(da)) throw new Error(`SuperDoc è cambiato: non trovo più ${JSON.stringify(da)}. Controlla src/superdoc-italiano.ts.`)
+    if (!text.includes(da)) throw cambiato(da)
     text = text.replaceAll(da, () => a)
   }
-  return text
+  return text.replace(/(makeColorOption\("#\w+", )"([^"]+)"/g, (_, inizio: string, colore: string) => {
+    if (!COLORI[colore]) throw cambiato(colore)
+    return `${inizio}${JSON.stringify(COLORI[colore])}`
+  })
 }
 
 /** I testi della barra, che SuperDoc accetta come configurazione. */
@@ -161,6 +298,54 @@ export const TESTI_BARRA = {
   lineHeight: "Interlinea",
   formatText: "Formato del testo",
   linkedStyles: "Stile del paragrafo",
+}
+
+/** I testi della ricerca, che SuperDoc accetta come configurazione. */
+export const TESTI_RICERCA = {
+  findPlaceholder: "Cerca nel testo",
+  findAriaLabel: "Parole da cercare",
+  noResults: "Non trovato",
+  previousMatchTitle: "Precedente",
+  previousMatchAriaLabel: "Vai al risultato precedente",
+  nextMatchTitle: "Successivo",
+  nextMatchAriaLabel: "Vai al risultato successivo",
+  closeTitle: "Chiudi la ricerca",
+  closeAriaLabel: "Chiudi la ricerca",
+}
+
+/** Le voci del menu del tasto destro. SuperDoc le passa a `menuProvider` prima di mostrarle. */
+const VOCI: Record<string, string> = {
+  comment: "Commenta",
+  "accept-change": "Accetta la modifica",
+  "reject-change": "Rifiuta la modifica",
+  cut: "Taglia",
+  copy: "Copia",
+  paste: "Incolla",
+  "paste-match-destination": "Incolla con il formato di qui",
+  "paste-text-only": "Incolla solo il testo",
+  undo: "Annulla",
+  redo: "Ripeti",
+  "insert-link": "Inserisci un link",
+  "insert-table": "Inserisci una tabella",
+  "insert-footnote": "Inserisci una nota",
+}
+
+/**
+ * Le tabelle si aprono in finestre tutte in inglese, che il motore non lascia tradurre: gli stessi comandi, in italiano,
+ * sono nella barra («Modifica la tabella»). «Insert text» scriverebbe con un servizio di SuperDoc.
+ */
+const VOCI_TOLTE = ["edit-table", "table-properties", "cell-background", "insert-text-ai"]
+
+type Sezione = { readonly id: string; readonly items: readonly { readonly id: string; readonly label: string; readonly disabled: boolean }[] }
+
+/** Traduce il menu e toglie le voci che non servono. Una voce nuova resta com’è. */
+export function menuItaliano<S extends Sezione>(_context: unknown, sections: readonly S[]) {
+  return sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !VOCI_TOLTE.includes(item.id)).map((item) => ({ ...item, label: VOCI[item.id] ?? item.label })),
+    }))
+    .filter((section) => section.items.length > 0)
 }
 
 /** Comandi che a chi corregge una tesi non servono: tolti, la barra sta su una riga e il testo ha più spazio. */
