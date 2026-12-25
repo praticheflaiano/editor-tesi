@@ -2,13 +2,19 @@ import "superdoc/style.css"
 import "./style.css"
 import { SuperDoc } from "superdoc"
 
+import { anchorCommentsRight, type CommentEditor } from "./commenti.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
-import { COMANDI_TOLTI, TESTI_BARRA } from "./superdoc-italiano.ts"
+import { CLIC_NEL_TESTO, COMANDI_TOLTI, menuItaliano, TESTI_BARRA, TESTI_RICERCA } from "./superdoc-italiano.ts"
+import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
 const saveButton = document.getElementById("salva") as HTMLButtonElement
 const closeButton = document.getElementById("chiudi") as HTMLButtonElement
 const tracking = document.getElementById("revisioni") as HTMLInputElement
+const smaller = document.getElementById("rimpicciolisci") as HTMLButtonElement
+const larger = document.getElementById("ingrandisci") as HTMLButtonElement
+const noteBox = document.getElementById("nota") as HTMLElement
+const noteBody = document.getElementById("testo-nota") as HTMLParagraphElement
 const allowed = extraOrigins(import.meta.env.VITE_PORTAL_ORIGINS)
 
 let editor: SuperDoc | null = null
@@ -55,6 +61,13 @@ async function confirmDrafts() {
   return drafts().length === 0
 }
 
+/** Dal secondo commento in poi SuperDoc apre il riquadro senza metterci il cursore: si scriveva a vuoto. */
+function focusNewComment() {
+  if (document.activeElement?.matches("textarea")) return
+  const fields = [...document.querySelectorAll<HTMLTextAreaElement>("textarea[data-sd-comment-text]")]
+  fields.reverse().find((field) => field.offsetParent && !field.value)?.focus()
+}
+
 /**
  * SuperDoc ingrandisce la pagina ma non lo spazio che le riserva: oltre il 100% i commenti finiscono sopra il testo,
  * sotto si scorre nel vuoto. Lo spazio giusto si dice al foglio di stile.
@@ -66,9 +79,12 @@ function reservePage() {
 
 function open(message: OpenMessage) {
   editor?.destroy()
+  noteBox.hidden = true
   fileName = message.nome
   ready = false
   tracking.checked = message.modo === "revisioni"
+  // Una pagina intera, su un telefono, verrebbe con le lettere alte 8 px: lì il testo va a capo sulla larghezza che c’è.
+  const phone = window.matchMedia("(max-width: 640px)").matches
   editor = new SuperDoc({
     selector: "#editor",
     toolbar: "#toolbar",
@@ -82,11 +98,17 @@ function open(message: OpenMessage) {
       // Sul telefono la colonna dei commenti toglierebbe tutto lo spazio al testo: lì un commento si apre toccandolo.
       comments: { layout: "auto", responsive: { breakpoint: 900 } },
     },
+    ui: {
+      search: { strings: TESTI_RICERCA, replaceControls: false },
+      contextMenu: { menuProvider: (_context, sections) => menuItaliano(sections, (selector) => document.querySelector<HTMLElement>(selector)) },
+    },
+    viewOptions: { layout: phone ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
-    zoom: { mode: "fit-width", fitWidth: { min: 40, max: 125 } },
+    zoom: phone ? { mode: "manual", initial: 125 } : { mode: "fit-width", fitWidth: { min: 40, max: 125 } },
     // Nessun dato esce dal browser: SuperDoc di suo manda un evento a ogni apertura (ingest.superdoc.dev).
     telemetry: { enabled: false },
     onReady: () => {
+      anchorCommentsRight(editor?.activeEditor as unknown as CommentEditor | null)
       saveButton.disabled = false
       say(message.nome)
       tellPortal({ type: "aperto" })
@@ -97,6 +119,7 @@ function open(message: OpenMessage) {
     onZoomChange: reservePage,
     onViewportChange: reservePage,
     onCommentsUpdate: ({ type }: { type: string }) => {
+      if (type === "pending") setTimeout(focusNewComment, 200)
       if (["add", "update", "deleted", "resolved"].includes(type)) changed()
     },
     onContentError: () => {
@@ -163,6 +186,38 @@ tracking.addEventListener("change", () => {
 document.addEventListener("input", (event) => {
   if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
+// Dopo un clic nel testo il cursore resta lì, anche se quel clic ha chiuso il riquadro di un commento.
+document.addEventListener(
+  "pointerdown",
+  ({ target, button }) => {
+    const inText = button === 0 && target instanceof Element && target.closest(".superdoc__sub-document") && !target.closest(".comments-dialog")
+    document.getElementById("editor")?.toggleAttribute(CLIC_NEL_TESTO, Boolean(inText))
+  },
+  true,
+)
+// Il tasto destro nel testo buttava il commento che si stava scrivendo: prima si conferma.
+document.addEventListener("contextmenu", () => void confirmDrafts(), true)
+// Nel testo che va a capo da sé (telefono) SuperDoc non apre una nota, un commento o una modifica quando li si tocca.
+document.addEventListener("click", async ({ target }) => {
+  const note = target instanceof Element ? target.closest<HTMLElement>(".superdoc--web-layout [data-v2-note-ref]")?.dataset.v2NoteRef : null
+  if (editor && note) {
+    noteBody.textContent = await noteText(editor as unknown as ReviewOwner, note)
+    noteBox.hidden = false
+    return
+  }
+  const mark = target instanceof Element ? target.closest<HTMLElement>(".superdoc--web-layout :is([data-comment-ids], [data-track-change-id])") : null
+  const id = touchedId(mark?.dataset)
+  if (!editor || !id) return
+  await openReview(editor as unknown as ReviewOwner, id)
+  setTimeout(() => document.querySelector(".comments-dialog")?.scrollIntoView({ block: "nearest" }), 200)
+})
+document.getElementById("chiudi-nota")?.addEventListener("click", () => (noteBox.hidden = true))
+/** Un passo alla volta, senza uscire dalle misure in cui il testo si legge. */
+function resize(step: number) {
+  editor?.setZoom(Math.min(250, Math.max(75, editor.getZoom() + step)))
+}
+smaller.addEventListener("click", () => resize(-25))
+larger.addEventListener("click", () => resize(25))
 saveButton.addEventListener("click", () => void save())
 closeButton.addEventListener("click", () => {
   if (dirty && !portalAsks && !window.confirm("Ci sono modifiche non salvate. Chiudere lo stesso?")) return

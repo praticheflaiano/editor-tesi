@@ -12,8 +12,44 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
 /* Scorre solo il testo: comandi e «Salva revisione» restano sempre in vista. */
 #editor { flex: 1; min-height: 0; overflow: auto; }
 /* Pagina e commenti al centro; `--pagina` è la larghezza della pagina ingrandita (main.ts). */
-#editor .superdoc { width: fit-content; min-width: 100%; justify-content: center; }
-#editor .superdoc__layers { flex: none; width: var(--pagina, auto); }
+#editor .superdoc:not(.superdoc--web-layout) { width: fit-content; min-width: 100%; justify-content: center; }
+#editor .superdoc:not(.superdoc--web-layout) .superdoc__layers { flex: none; width: var(--pagina, auto); }
+/* SuperDoc scrive i commenti e il menu del tasto destro a 11-14 px: troppo piccoli per chi legge a fatica. */
+.comments-dialog .comment, .comments-dialog .comment-body, .comments-dialog .change-type, .comments-dialog .tracked-change-text,
+.comments-dialog .user-name, .comments-dialog .superdoc-field, .comments-dialog .sd-button { font-size: 16px !important; line-height: 1.45; }
+.comments-dialog .reply-actions .sd-button { padding-inline: 12px !important; white-space: nowrap; }
+.comments-dialog .user-timestamp, .comments-dialog .user-bg { font-size: 14px !important; }
+.v2-context-menu { max-height: calc(100dvh - 16px); overflow-y: auto; font-size: 16px !important; }
+.v2-context-menu__item { min-height: 36px; padding: 6px 14px !important; font-size: 16px !important; }
+.v2-context-menu__label { font-size: 16px !important; }
+.v2-context-menu__shortcut { font-size: 14px !important; }
+/* Il riquadro del link, nella barra: 13 px. */
+.link-input-ctn, .link-input-ctn :is(input, button, .link-title) { font-size: 16px !important; }
+/* Nella ricerca restano la casella, le frecce e la chiusura: maiuscole ed espressioni regolari qui non servono. */
+.sd-find-replace__btn--toggle { display: none !important; }
+/* Sul telefono il testo va a capo da sé («superdoc--web-layout»): SuperDoc lì non colora commenti e modifiche, i colori si danno qui. */
+.superdoc--web-layout { background: #fff; min-height: 100%; }
+.superdoc--web-layout .superdoc__layers { box-sizing: border-box; padding: 0 14px; }
+.superdoc--web-layout .superdoc-web-flow-paragraph { overflow-wrap: anywhere; }
+.superdoc--web-layout .superdoc-web-flow-paragraph[style*="justify"] { text-align: left !important; }
+.superdoc--web-layout .superdoc-comment-highlight { background: #f3d3dc; }
+.superdoc--web-layout .track-insert-dec { background: #e1edfb; color: #0b4f9e !important; text-decoration: underline; }
+.superdoc--web-layout .track-delete-dec { background: #fbe3ea; color: #b10c3e !important; text-decoration: line-through; }
+.superdoc--web-layout .track-format-dec { background: #fdf3d0; }
+/* In questa vista SuperDoc scrive il numero interno della nota, non quello che si legge in Word: qui si contano in ordine. */
+.superdoc--web-layout { counter-reset: nota chiusura; }
+.superdoc--web-layout [data-v2-note-ref] { font-size: 0 !important; cursor: pointer; }
+.superdoc--web-layout [data-v2-note-ref]::before { font-size: 12px; color: #0b4f9e; padding: 4px 2px; }
+.superdoc--web-layout [data-v2-note-ref^="footnote:"] { counter-increment: nota; }
+.superdoc--web-layout [data-v2-note-ref^="footnote:"]::before { content: counter(nota); }
+.superdoc--web-layout [data-v2-note-ref^="endnote:"] { counter-increment: chiusura; }
+.superdoc--web-layout [data-v2-note-ref^="endnote:"]::before { content: counter(chiusura); }
+.nota { display: flex; align-items: center; gap: 12px; max-height: 40dvh; overflow: auto; padding: 10px 14px; background: #fff; border-top: 2px solid #1f5a44; line-height: 1.5; }
+.nota[hidden] { display: none; }
+.nota p { flex: 1; margin: 0; }
+.nota button { min-height: 44px; padding: 0 12px; border: 1px solid #1f5a44; border-radius: 10px; background: #fff; color: #1f5a44; font: inherit; }
+.sd-find-replace__input, .sd-find-replace__count { font-size: 16px !important; }
+.lettere { display: none; gap: 6px; }
 .piede { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 4px 16px; font-size: 15px; background: #fff; border-top: 1px solid #ddd; }
 .avviso { max-width: 40rem; margin: 3rem auto; padding: 0 16px; line-height: 1.6; }
 @media (max-width: 640px) {
@@ -21,6 +57,8 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
   .barra p { flex-basis: 100%; font-size: 16px; }
   .azioni { flex: 1; flex-wrap: wrap; gap: 6px; font-size: 16px; }
   .azioni button { flex: 1; padding: 0 10px; font-size: 16px; }
-  .modo { flex-basis: 100%; min-height: 36px; }
+  .modo { flex: 1 0 calc(100% - 130px); min-height: 44px; white-space: nowrap; }
+  .lettere { display: flex; }
+  .lettere button { min-height: 44px; min-width: 48px; }
   .piede { font-size: 14px; padding: 4px 10px; }
 }

@@ -2,7 +2,7 @@
 
 Editor di file Word (.docx) usato dal **Portale Docenti** per correggere le tesi: le modifiche del relatore diventano revisioni tracciate, con i commenti, e il file salvato si riapre in Word con le revisioni visibili.
 
-È costruito su [SuperDoc](https://github.com/superdoc-dev/superdoc) e distribuito sotto la licenza **GNU AGPL-3.0** (file `LICENSE`), come SuperDoc.
+È costruito su [SuperDoc](https://github.com/superdoc-dev/superdoc) e distribuito sotto la licenza **GNU AGPL-3.0** (file `LICENSE`), come SuperDoc. Fa eccezione il motore `@superdoc/docx-engine`, da cui SuperDoc dipende: non è libero e ha una [licenza propria](https://docs.superdoc.dev/resources/docx-engine-license).
 
 ## Come funziona
 
@@ -19,7 +19,19 @@ Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conf
 
 ## Testi in italiano
 
-La barra si traduce con la configurazione di SuperDoc. Il resto è in inglese nel suo codice: `vite.config.ts` lo corregge durante la build con le tabelle di `src/superdoc-italiano.ts`, che contengono anche la correzione del commento perso con un clic fuori dal riquadro. Dopo un aggiornamento di SuperDoc la build si ferma se un testo non c'è più.
+La barra, la ricerca e il menu del tasto destro si traducono con la configurazione di SuperDoc. Il resto è in inglese nel suo codice: `vite.config.ts` lo corregge durante la build con le tabelle di `src/superdoc-italiano.ts`, che contengono anche la correzione del commento perso con un clic fuori dal riquadro. Dopo un aggiornamento di SuperDoc la build si ferma se un testo non c'è più.
+
+Dal menu del tasto destro mancano le voci sulle tabelle che aprono finestre solo in inglese: gli stessi comandi sono nella barra, in «Modifica la tabella». «Commenta» e «Inserisci un link» premono il fumetto a lato e il «Link» della barra, per lo stesso motivo.
+
+SuperDoc non avvisa di alcune modifiche (elenchi, link, note, stili): la build aggiunge il segnale, altrimenti il portale lascerebbe uscire senza chiedere.
+
+## Commenti e note
+
+SuperDoc 2.23.0 aggancia un commento un carattere più avanti per ogni nota che lo precede nel paragrafo. `src/commenti.ts` corregge la posizione prima che il commento venga creato. Dopo un aggiornamento di SuperDoc un test chiede di ricontrollare: se il difetto è stato risolto, la correzione va tolta.
+
+## Telefono
+
+Sotto i 640 px il testo va a capo da sé (`layout: "web"`) ed è grande; «A−» e «A+» lo cambiano. In questa vista SuperDoc non colora revisioni e commenti, non apre quello che si tocca e non mostra le note: lo fanno `src/style.css` e `src/telefono.ts`. Il file salvato non cambia.
 
 I messaggi accettati arrivano solo dalle origini del portale (`src/protocol.ts`), più quelle in `VITE_PORTAL_ORIGINS` al momento della build. `vercel.json` limita chi può incorniciare la pagina.
 
