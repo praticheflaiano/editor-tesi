@@ -2,7 +2,8 @@ import "superdoc/style.css"
 import "./style.css"
 import { SuperDoc } from "superdoc"
 
-import { extraOrigins, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
+import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
+import { COMANDI_TOLTI, TESTI_BARRA } from "./superdoc-italiano.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
 const saveButton = document.getElementById("salva") as HTMLButtonElement
@@ -12,9 +13,15 @@ const allowed = extraOrigins(import.meta.env.VITE_PORTAL_ORIGINS)
 
 let editor: SuperDoc | null = null
 let portal: string | null = null
+/** Il portale chiede lui prima di chiudere; uno più vecchio chiude e basta, e allora chiede l’editor. */
+let portalAsks = false
 let fileName = "tesi.docx"
+let ready = false
 let dirty = false
 let saving = false
+/** Cambia a ogni modifica: dice se si è scritto ancora mentre il file partiva. */
+let changes = 0
+let exported = 0
 
 function say(text: string) {
   status.textContent = text
@@ -25,9 +32,42 @@ function tellPortal(message: Record<string, unknown>, transfer: Transferable[] =
   if (portal) window.parent.postMessage(message, portal, transfer)
 }
 
+function changed() {
+  if (!ready) return
+  changes += 1
+  if (dirty) return
+  dirty = true
+  say("Modifiche non salvate")
+  tellPortal({ type: "modificato" })
+}
+
+/** I commenti, le risposte e le correzioni ai commenti scritti e non ancora confermati. */
+function drafts() {
+  return [...document.querySelectorAll<HTMLTextAreaElement>("textarea[data-sd-comment-text]")].filter((field) => field.value.trim())
+}
+
+/** Conferma i commenti lasciati a metà: chi li ha scritti li vuole nel file. `false` se uno resta aperto. */
+async function confirmDrafts() {
+  for (const field of drafts()) {
+    field.closest(".comments-dialog")?.querySelector<HTMLButtonElement>(".reply-btn-primary:not([disabled])")?.click()
+  }
+  for (let wait = 0; wait < 50 && drafts().length > 0; wait += 1) await new Promise((resolve) => setTimeout(resolve, 100))
+  return drafts().length === 0
+}
+
+/**
+ * SuperDoc ingrandisce la pagina ma non lo spazio che le riserva: oltre il 100% i commenti finiscono sopra il testo,
+ * sotto si scorre nel vuoto. Lo spazio giusto si dice al foglio di stile.
+ */
+function reservePage() {
+  const width = editor?.getViewportMetrics()?.documentWidth
+  if (editor && width) document.documentElement.style.setProperty("--pagina", `${Math.ceil((width * editor.getZoom()) / 100)}px`)
+}
+
 function open(message: OpenMessage) {
   editor?.destroy()
   fileName = message.nome
+  ready = false
   tracking.checked = message.modo === "revisioni"
   editor = new SuperDoc({
     selector: "#editor",
@@ -37,22 +77,38 @@ function open(message: OpenMessage) {
     }),
     documentMode: tracking.checked ? "suggesting" : "editing",
     user: { name: message.autore },
+    modules: {
+      toolbar: { texts: TESTI_BARRA, excludeItems: COMANDI_TOLTI },
+      // Sul telefono la colonna dei commenti toglierebbe tutto lo spazio al testo: lì un commento si apre toccandolo.
+      comments: { layout: "auto", responsive: { breakpoint: 900 } },
+    },
+    // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
+    zoom: { mode: "fit-width", fitWidth: { min: 40, max: 125 } },
     // Nessun dato esce dal browser: SuperDoc di suo manda un evento a ogni apertura (ingest.superdoc.dev).
     telemetry: { enabled: false },
     onReady: () => {
       saveButton.disabled = false
-      say(`${message.nome}: ${tracking.checked ? "le modifiche diventano revisioni" : "modifica diretta"}.`)
+      say(message.nome)
       tellPortal({ type: "aperto" })
+      // SuperDoc può aggiornarsi da solo mentre finisce di aprire: non è una modifica del docente.
+      setTimeout(() => (ready = true), 300)
     },
-    onEditorUpdate: () => {
-      if (!dirty) tellPortal({ type: "modificato" })
-      dirty = true
+    onEditorUpdate: changed,
+    onZoomChange: reservePage,
+    onViewportChange: reservePage,
+    onCommentsUpdate: ({ type }: { type: string }) => {
+      if (["add", "update", "deleted", "resolved"].includes(type)) changed()
     },
     onContentError: () => {
       say("Non riesco ad aprire questo file Word.")
-      tellPortal({ type: "errore", messaggio: "L'editor non riesce ad aprire questo file Word." })
+      tellPortal({ type: "errore", messaggio: "L’editor non riesce ad aprire questo file Word." })
     },
   })
+}
+
+function saveEnded() {
+  saving = false
+  saveButton.disabled = false
 }
 
 async function save() {
@@ -60,15 +116,20 @@ async function save() {
   saving = true
   saveButton.disabled = true
   say("Preparo il file Word…")
+  const failed = (text: string) => {
+    saveEnded()
+    say(text)
+    tellPortal({ type: "errore", messaggio: text })
+  }
   try {
+    if (!(await confirmDrafts())) return failed("C’è un commento ancora aperto: confermalo o annullalo, poi salva.")
+    exported = changes
     const blob = await editor.export({ triggerDownload: false, commentsType: "external", isFinalDoc: false })
     const file = await blob.arrayBuffer()
     say("Salvo la revisione nel portale…")
     tellPortal({ type: "salva", file, nome: fileName }, [file])
   } catch {
-    saving = false
-    saveButton.disabled = false
-    say("Non riesco a preparare il file Word. Riprova.")
+    failed("Non riesco a preparare il file Word. Riprova.")
   }
 }
 
@@ -77,30 +138,34 @@ window.addEventListener("message", (event) => {
   const opened = readOpen(event.data)
   if (opened) {
     portal = event.origin
+    portalAsks = opened.versione >= 2
     dirty = false
     open(opened)
     return
   }
   if (event.origin !== portal) return
+  if (isSaveRequest(event.data)) return void save()
   const saved = readSaved(event.data)
   if (!saved) return
-  saving = false
-  saveButton.disabled = false
-  if (saved.type === "salvato") {
-    dirty = false
-    say("Revisione salvata nel portale.")
-  } else {
-    say(saved.messaggio)
-  }
+  saveEnded()
+  if (saved.type === "errore") return say(saved.messaggio)
+  dirty = false
+  say("Revisione salvata")
+  // Quello che si è scritto mentre il file partiva non è nella revisione.
+  if (changes !== exported || drafts().length > 0) changed()
 })
 
 tracking.addEventListener("change", () => {
   editor?.setDocumentMode(tracking.checked ? "suggesting" : "editing")
-  say(tracking.checked ? "Le modifiche diventano revisioni." : "Modifica diretta: le modifiche non sono segnate.")
+  say(tracking.checked ? "Le modifiche sono segnate, come in Word" : "Attento: le modifiche non sono segnate")
+})
+// Un commento conta appena si scrive, prima di confermarlo.
+document.addEventListener("input", (event) => {
+  if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
 saveButton.addEventListener("click", () => void save())
 closeButton.addEventListener("click", () => {
-  if (dirty && !window.confirm("Ci sono modifiche non salvate. Chiudere lo stesso?")) return
+  if (dirty && !portalAsks && !window.confirm("Ci sono modifiche non salvate. Chiudere lo stesso?")) return
   tellPortal({ type: "chiudi" })
 })
 
@@ -110,5 +175,5 @@ if (window.parent === window) {
     'Da solo non apre file.</p><p>Il codice è libero (AGPL-3.0): <a href="https://github.com/praticheflaiano/editor-tesi">github.com/praticheflaiano/editor-tesi</a>.</p></div>'
 } else {
   // Il messaggio non contiene dati: qualsiasi finestra può sapere che l'editor è pronto.
-  window.parent.postMessage({ type: "pronto" }, "*")
+  window.parent.postMessage({ type: "pronto", versione: 2 }, "*")
 }

@@ -1,13 +1,26 @@
 :root { color-scheme: light; font-family: system-ui, sans-serif; font-size: 18px; }
-body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direction: column; min-height: 100vh; }
-.barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; position: sticky; top: 0; z-index: 10; }
-.barra p { margin: 0; font-weight: 600; }
-.azioni { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direction: column; height: 100dvh; }
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+.barra p { margin: 0; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.azioni { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .modo { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .modo input { width: 22px; height: 22px; }
-button { min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1px solid #1f5a44; background: #1f5a44; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-button.secondario { background: #fff; color: #1f5a44; }
-button:disabled { opacity: 0.5; cursor: default; }
-#editor { flex: 1; min-height: 0; }
-.piede { padding: 8px 16px; font-size: 15px; background: #fff; border-top: 1px solid #ddd; }
+.barra button { min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1px solid #1f5a44; background: #1f5a44; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.barra button.secondario { background: #fff; color: #1f5a44; }
+.barra button:disabled { opacity: 0.5; cursor: default; }
+#toolbar { background: #fff; border-bottom: 1px solid #ddd; }
+/* Scorre solo il testo: comandi e «Salva revisione» restano sempre in vista. */
+#editor { flex: 1; min-height: 0; overflow: auto; }
+/* Pagina e commenti al centro; `--pagina` è la larghezza della pagina ingrandita (main.ts). */
+#editor .superdoc { width: fit-content; min-width: 100%; justify-content: center; }
+#editor .superdoc__layers { flex: none; width: var(--pagina, auto); }
+.piede { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 4px 16px; font-size: 15px; background: #fff; border-top: 1px solid #ddd; }
 .avviso { max-width: 40rem; margin: 3rem auto; padding: 0 16px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .barra { flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; }
+  .barra p { flex-basis: 100%; font-size: 16px; }
+  .azioni { flex: 1; flex-wrap: wrap; gap: 6px; font-size: 16px; }
+  .azioni button { flex: 1; padding: 0 10px; font-size: 16px; }
+  .modo { flex-basis: 100%; min-height: 36px; }
+  .piede { font-size: 14px; padding: 4px 10px; }
+}

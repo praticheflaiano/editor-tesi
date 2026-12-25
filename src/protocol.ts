@@ -28,7 +28,8 @@ export function originAllowed(origin: string, extra: string[] = []) {
 
 export const MAX_DOCX_BYTES = 80 * 1024 * 1024
 
-export type OpenMessage = { type: "apri"; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" }
+/** `versione` 2: il portale sa delle modifiche non salvate e chiede lui prima di chiudere. */
+export type OpenMessage = { type: "apri"; versione: number; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" }
 export type SavedMessage = { type: "salvato" } | { type: "errore"; messaggio: string }
 
 /** Un messaggio «apri» valido dal portale, oppure null. Il .docx deve essere uno ZIP. */
@@ -43,7 +44,13 @@ export function readOpen(data: unknown): OpenMessage | null {
   const nome = typeof message.nome === "string" ? message.nome.slice(0, 180) : "tesi.docx"
   const autore = typeof message.autore === "string" && message.autore.trim() ? message.autore.trim().slice(0, 120) : "Relatore"
   const modo = message.modo === "modifica" ? "modifica" : "revisioni"
-  return { type: "apri", file, nome, autore, modo }
+  const versione = typeof message.versione === "number" ? message.versione : 1
+  return { type: "apri", versione, file, nome, autore, modo }
+}
+
+/** Il portale chiede di salvare: il docente ha scelto «Salva ed esci». */
+export function isSaveRequest(data: unknown) {
+  return Boolean(data && typeof data === "object" && (data as Record<string, unknown>).type === "salva-ora")
 }
 
 /** La risposta del portale dopo un salvataggio, oppure null. */
