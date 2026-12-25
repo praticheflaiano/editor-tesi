@@ -2,7 +2,7 @@
 
 Editor di file Word (.docx) usato dal **Portale Docenti** per correggere le tesi: le modifiche del relatore diventano revisioni tracciate, con i commenti, e il file salvato si riapre in Word con le revisioni visibili.
 
-È costruito su [SuperDoc](https://github.com/superdoc-dev/superdoc) e distribuito sotto la licenza **GNU AGPL-3.0** (file `LICENSE`), come SuperDoc.
+È costruito su [SuperDoc](https://github.com/superdoc-dev/superdoc) e distribuito sotto la licenza **GNU AGPL-3.0** (file `LICENSE`), come SuperDoc. Fa eccezione il motore `@superdoc/docx-engine`, da cui SuperDoc dipende: non è libero e ha una [licenza propria](https://docs.superdoc.dev/resources/docx-engine-license).
 
 ## Come funziona
 
