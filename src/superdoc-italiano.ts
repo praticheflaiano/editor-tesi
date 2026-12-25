@@ -1,3 +1,6 @@
+/** L’attributo che main.ts mette quando l’ultimo clic è stato nel testo della tesi. */
+export const CLIC_NEL_TESTO = "data-clic-nel-testo"
+
 /**
  * Correzioni al file di SuperDoc, applicate da `vite.config.ts`. SuperDoc 2.23.0 traduce solo la barra (`toolbarTexts`):
  * il resto è scritto in inglese nel codice. Ogni riga cerca un pezzo esatto; se un aggiornamento lo cambia la build si
@@ -44,6 +47,7 @@ const TESTI: Array<[string, string]> = [
   ['_hoisted_4$8, "Add link"', '_hoisted_4$8, "Aggiungi un link"'],
   ['placeholder: "Text"', 'placeholder: "Testo"'],
   ['placeholder: "Type or paste a link"', 'placeholder: "Scrivi o incolla il link"'],
+  ['"Could not apply link. Check the selection and try again."', '"Non riesco a mettere il link. Seleziona di nuovo le parole e riprova."'],
   ['createTextVNode(" Remove "', 'createTextVNode("Togli"'],
   ['}, " Apply "', '}, "Applica"'],
   ['"Go to " + toDisplayString', '"Vai a " + toDisplayString'],
@@ -211,15 +215,42 @@ const REVISIONI: Record<string, string> = {
   endnote: "nota di chiusura",
   image: "immagine",
   table: "tabella",
+  field: "link",
 }
+/** Le modifiche di formato: «Format: Font Bold», «Formatted: Indent: Left: 0.5"», «alignment center». Basta dire quale. */
+const FORMATI: Array<[string, string]> = [
+  ["bold", "grassetto"],
+  ["italic", "corsivo"],
+  ["underline", "sottolineato"],
+  ["strike", "barrato"],
+  ["font colou?r", "colore del testo"],
+  ["highlight", "evidenziatore"],
+  ["font size", "dimensione"],
+  ["indent", "rientro"],
+  ["spacing", "interlinea"],
+  ["alignment", "allineamento"],
+  ["\\bstyle", "stile"],
+]
+const formato = (text: string) =>
+  `((text) => (${JSON.stringify(FORMATI)}).filter(([inglese]) => new RegExp(inglese, "i").test(text)).map(([, nome]) => nome).join(", ") || "aspetto del testo")(${text})`
+
 const revisione = (label: string) =>
-  `String(${label}).replace(/^(Added|Deleted) (\\w+)$/, (testo, verbo, cosa) => { const nome = (${JSON.stringify(REVISIONI)})[cosa]; return nome ? (verbo === "Added" ? "Aggiunta: " : "Tolta: ") + nome : testo; })`
+  `String(${label}).replace("Added to list", "Messo in un elenco").replace(/^Format(?:ted)?: (.+)$/s, (testo, cosa) => "Formato: " + ${formato("cosa")})` +
+  `.replace(/^(Added|Deleted) (\\w+)$/, (testo, verbo, cosa) => { const nome = (${JSON.stringify(REVISIONI)})[cosa]; return nome ? (verbo === "Added" ? "Aggiunta: " : "Tolta: ") + nome : testo; })`
 
 const COMPORTAMENTO: Array<[string, string]> = [
   ["toDisplayString(comment.trackedChangeLabel)", `toDisplayString(${revisione("comment.trackedChangeLabel")})`],
+  ["_hoisted_25, toDisplayString(comment.trackedChangeText)", `_hoisted_25, toDisplayString(${formato("comment.trackedChangeText")})`],
   ["return props.comment.trackedChangeLabel;", `return ${revisione("props.comment.trackedChangeLabel")};`],
   ['(style) => style?.name ?? style?.id ?? "";', `(style) => ${stile('style?.name ?? style?.id ?? ""')};`],
   ["const label = styleName || styleId;", `const label = ${stile("styleName || styleId")};`],
+  // SuperDoc non dice «modificato» per elenchi, link, stili e note: qui `onEditorUpdate` parte a ogni modifica del documento.
+  [
+    'if (event.type === "mutation:committed" && event.origin === "extension") return;',
+    'if (event.type === "document:mutated") emitV2EditorUpdate();\n\t\t\tif (event.type === "mutation:committed" && event.origin === "extension") return;',
+  ],
+  // Chiuso il riquadro toglieva la selezione: se si era cliccato nel testo spariva il cursore e quello che si scriveva.
+  ["if (hadPending) try {", `if (hadPending && !document.querySelector("[${CLIC_NEL_TESTO}]")) try {`],
   // Un clic fuori dal riquadro cancellava il commento, la risposta o la correzione che si stava scrivendo: ora li conferma.
   [
     "\t\t\tif (isPendingNewComment.value) {\n\t\t\t\tcancelComment(proxy.$superdoc);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (!isDialogActive.value) return;",
@@ -227,6 +258,11 @@ const COMPORTAMENTO: Array<[string, string]> = [
       "\t\t\tif (hasTextContent.value && isReplying.value) {\n\t\t\t\thandleAddComment();\n\t\t\t\treturn;\n\t\t\t}\n" +
       "\t\t\tif (hasTextContent.value && isEditingAnyComment.value) {\n\t\t\t\thandleCommentUpdate(comments.value.find((comment) => comment.commentId === editingCommentId.value));\n\t\t\t\treturn;\n\t\t\t}",
   ],
+  // Dopo una nota la casella con le parole scelte ne mostrava altre («atre do» per «alfatre»): le parole si vedono già nel
+  // testo, quindi compare solo se non se ne è scelta nessuna, e si comincia dall’indirizzo.
+  ['createElementVNode("div", _hoisted_6$5, [', 'createElementVNode("div", { ..._hoisted_6$5, style: { display: conParole ? "none" : "" } }, ['],
+  ['const text = ref("");\n\t\tconst rawUrl', 'const text = ref("");\n\t\tconst conParole = Boolean(readSelectedText());\n\t\tconst rawUrl'],
+  ['".link-input-ctn input"', '".link-input-ctn input[name=link]"'],
   // Le due icone accanto a una modifica o a un commento non dicevano cosa fanno.
   ['"data-comment-action": "resolve",', '"data-comment-action": "resolve",\n\t\t\t\t\ttitle: props.comment.trackedChange ? "Accetta la modifica" : "Segna come risolto",'],
   ['"data-comment-action": "reject",', '"data-comment-action": "reject",\n\t\t\t\t\ttitle: "Rifiuta la modifica",'],
@@ -338,14 +374,37 @@ const VOCI_TOLTE = ["edit-table", "table-properties", "cell-background", "insert
 
 type Sezione = { readonly id: string; readonly items: readonly { readonly id: string; readonly label: string; readonly disabled: boolean }[] }
 
-/** Traduce il menu e toglie le voci che non servono. Una voce nuova resta com’è. */
-export function menuItaliano<S extends Sezione>(_context: unknown, sections: readonly S[]) {
+/**
+ * Per queste voci SuperDoc apre finestre sue, in inglese e piccole; quella del commento butta ciò che si è scritto se si
+ * clicca fuori e lo aggancia alle parole sbagliate dopo una nota. La voce preme invece il comando italiano già in pagina.
+ */
+const VOCI_NOSTRE: Record<string, string> = {
+  comment: ".tools-item",
+  "insert-link": '#toolbar [aria-label="Link"]',
+}
+
+/** Traduce il menu e toglie le voci che non servono, o il cui comando ora non è in pagina. Una voce nuova resta com’è. */
+export function menuItaliano<S extends Sezione>(sections: readonly S[], find: (selector: string) => Pressable | null) {
   return sections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => !VOCI_TOLTE.includes(item.id)).map((item) => ({ ...item, label: VOCI[item.id] ?? item.label })),
+      items: section.items
+        .filter((item) => !VOCI_TOLTE.includes(item.id) && (!VOCI_NOSTRE[item.id] || find(VOCI_NOSTRE[item.id])))
+        .map((item) => {
+          const label = VOCI[item.id] ?? item.label
+          const selector = VOCI_NOSTRE[item.id]
+          // Una voce nuova, non una copia: in una copia SuperDoc riconosce la sua e apre la sua finestra.
+          return selector ? { id: `portale-${item.id}`, label, disabled: item.disabled, onSelect: () => press(find(selector)) } : { ...item, label }
+        }),
     }))
     .filter((section) => section.items.length > 0)
+}
+
+type Pressable = Pick<HTMLElement, "dispatchEvent">
+
+/** Il fumetto risponde alla pressione, i pulsanti della barra al clic. */
+function press(target: Pressable | null) {
+  for (const type of ["mousedown", "mouseup", "click"]) target?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }))
 }
 
 /** Comandi che a chi corregge una tesi non servono: tolti, la barra sta su una riga e il testo ha più spazio. */

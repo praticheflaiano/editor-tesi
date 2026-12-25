@@ -23,6 +23,8 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
 .v2-context-menu__item { min-height: 36px; padding: 6px 14px !important; font-size: 16px !important; }
 .v2-context-menu__label { font-size: 16px !important; }
 .v2-context-menu__shortcut { font-size: 14px !important; }
+/* Il riquadro del link, nella barra: 13 px. */
+.link-input-ctn, .link-input-ctn :is(input, button, .link-title) { font-size: 16px !important; }
 /* Nella ricerca restano la casella, le frecce e la chiusura: maiuscole ed espressioni regolari qui non servono. */
 .sd-find-replace__btn--toggle { display: none !important; }
 /* Sul telefono il testo va a capo da sé («superdoc--web-layout»): SuperDoc lì non colora commenti e modifiche, i colori si danno qui. */

@@ -4,7 +4,7 @@ import { SuperDoc } from "superdoc"
 
 import { anchorCommentsRight, type CommentEditor } from "./commenti.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
-import { COMANDI_TOLTI, menuItaliano, TESTI_BARRA, TESTI_RICERCA } from "./superdoc-italiano.ts"
+import { CLIC_NEL_TESTO, COMANDI_TOLTI, menuItaliano, TESTI_BARRA, TESTI_RICERCA } from "./superdoc-italiano.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
@@ -100,7 +100,7 @@ function open(message: OpenMessage) {
     },
     ui: {
       search: { strings: TESTI_RICERCA, replaceControls: false },
-      contextMenu: { menuProvider: menuItaliano },
+      contextMenu: { menuProvider: (_context, sections) => menuItaliano(sections, (selector) => document.querySelector<HTMLElement>(selector)) },
     },
     viewOptions: { layout: phone ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
@@ -186,6 +186,17 @@ tracking.addEventListener("change", () => {
 document.addEventListener("input", (event) => {
   if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
+// Dopo un clic nel testo il cursore resta lì, anche se quel clic ha chiuso il riquadro di un commento.
+document.addEventListener(
+  "pointerdown",
+  ({ target, button }) => {
+    const inText = button === 0 && target instanceof Element && target.closest(".superdoc__sub-document") && !target.closest(".comments-dialog")
+    document.getElementById("editor")?.toggleAttribute(CLIC_NEL_TESTO, Boolean(inText))
+  },
+  true,
+)
+// Il tasto destro nel testo buttava il commento che si stava scrivendo: prima si conferma.
+document.addEventListener("contextmenu", () => void confirmDrafts(), true)
 // Nel testo che va a capo da sé (telefono) SuperDoc non apre una nota, un commento o una modifica quando li si tocca.
 document.addEventListener("click", async ({ target }) => {
   const note = target instanceof Element ? target.closest<HTMLElement>(".superdoc--web-layout [data-v2-note-ref]")?.dataset.v2NoteRef : null

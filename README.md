@@ -21,7 +21,9 @@ Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conf
 
 La barra, la ricerca e il menu del tasto destro si traducono con la configurazione di SuperDoc. Il resto è in inglese nel suo codice: `vite.config.ts` lo corregge durante la build con le tabelle di `src/superdoc-italiano.ts`, che contengono anche la correzione del commento perso con un clic fuori dal riquadro. Dopo un aggiornamento di SuperDoc la build si ferma se un testo non c'è più.
 
-Dal menu del tasto destro mancano le voci sulle tabelle che aprono finestre solo in inglese: gli stessi comandi sono nella barra, in «Modifica la tabella».
+Dal menu del tasto destro mancano le voci sulle tabelle che aprono finestre solo in inglese: gli stessi comandi sono nella barra, in «Modifica la tabella». «Commenta» e «Inserisci un link» premono il fumetto a lato e il «Link» della barra, per lo stesso motivo.
+
+SuperDoc non avvisa di alcune modifiche (elenchi, link, note, stili): la build aggiunge il segnale, altrimenti il portale lascerebbe uscire senza chiedere.
 
 ## Commenti e note
 
