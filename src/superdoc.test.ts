@@ -15,8 +15,8 @@ test("un clic fuori dal riquadro conferma il commento invece di cancellarlo", ()
 
 test("dal menu del tasto destro spariscono le voci che non servono; una voce nuova resta", () => {
   const voce = (id: string) => ({ id, label: id, disabled: true })
-  const menu = menuCorto([{ id: "a", items: [voce("cut"), voce("novita"), voce("insert-bookmark")] }, { id: "b", items: [voce("insert-text-ai")] }], () => null)
-  assert.deepEqual(menu, [{ id: "a", items: [voce("cut"), voce("novita")] }])
+  const menu = menuCorto([{ id: "a", items: [voce("undo"), voce("novita"), voce("insert-bookmark")] }, { id: "b", items: [voce("insert-text-ai")] }], () => null, () => {})
+  assert.deepEqual(menu, [{ id: "a", items: [voce("undo"), voce("novita")] }])
 })
 
 test("«Commenta» e «Inserisci un link» premono il comando in pagina, non aprono le finestre di SuperDoc", () => {
@@ -24,9 +24,17 @@ test("«Commenta» e «Inserisci un link» premono il comando in pagina, non apr
   const find = (selector: string) => ({ dispatchEvent: (event: Event) => presses.push(`${selector} ${event.type}`) > 0 })
   globalThis.MouseEvent ??= Event as unknown as typeof MouseEvent
   const sections = [{ id: "a", items: ["comment", "insert-link"].map((id) => ({ id, label: id, disabled: false })) }]
-  const items = menuCorto(sections, find)[0].items as Array<{ id: string; onSelect?: () => void }>
+  const items = menuCorto(sections, find, () => {})[0].items as Array<{ id: string; onSelect?: () => void }>
   assert.ok(items.every((item) => item.id.startsWith("portale-")))
   items[0].onSelect?.()
   assert.ok(presses.includes(".tools-item mousedown"))
-  assert.deepEqual(menuCorto(sections, () => null), [], "senza il comando in pagina la voce sparisce")
+  assert.deepEqual(menuCorto(sections, () => null, () => {}), [], "senza il comando in pagina la voce sparisce")
+})
+
+test("di «Incolla» ne resta una, e passa da noi", () => {
+  let incollato = 0
+  const items = menuCorto([{ id: "a", items: ["paste", "paste-match-destination", "paste-text-only"].map((id) => ({ id, label: id, disabled: false })) }], () => null, () => (incollato += 1))[0].items as Array<{ onSelect?: () => void }>
+  assert.equal(items.length, 1)
+  items[0].onSelect?.()
+  assert.equal(incollato, 1)
 })

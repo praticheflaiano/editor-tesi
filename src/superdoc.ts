@@ -21,9 +21,9 @@ export function confermaConUnClic(code: string) {
 /**
  * Le voci sulle tabelle aprono finestre del motore: gli stessi comandi sono nella barra («Modifica la tabella»).
  * Segnalibri e rimandi a chi corregge non servono. «Inserisci testo» scriverebbe con un servizio di SuperDoc.
- * «Segna le modifiche» sta già nella barra dell’editor.
+ * «Segna le modifiche» sta già nella barra dell’editor. Di «Incolla» ne basta una: prende già l’aspetto della tesi (`incolla.ts`).
  */
-const VOCI_TOLTE = ["edit-table", "table-properties", "cell-background", "insert-bookmark", "insert-cross-reference", "insert-text-ai", "track-changes"]
+const VOCI_TOLTE = ["paste-match-destination", "paste-text-only", "edit-table", "table-properties", "cell-background", "insert-bookmark", "insert-cross-reference", "insert-text-ai", "track-changes"]
 
 /** Per queste voci SuperDoc apre finestre sue, piccole. La voce preme invece il comando già in pagina. */
 const VOCI_NOSTRE: Record<string, string> = {
@@ -35,7 +35,7 @@ type Sezione = { readonly id: string; readonly items: readonly { readonly id: st
 type Pressable = Pick<HTMLElement, "dispatchEvent">
 
 /** Toglie le voci che non servono, o il cui comando ora non è in pagina. */
-export function menuCorto<S extends Sezione>(sections: readonly S[], find: (selector: string) => Pressable | null) {
+export function menuCorto<S extends Sezione>(sections: readonly S[], find: (selector: string) => Pressable | null, paste: () => void) {
   return sections
     .map((section) => ({
       ...section,
@@ -43,6 +43,9 @@ export function menuCorto<S extends Sezione>(sections: readonly S[], find: (sele
         .filter((item) => !VOCI_TOLTE.includes(item.id) && (!VOCI_NOSTRE[item.id] || find(VOCI_NOSTRE[item.id])))
         .map((item) => {
           const selector = VOCI_NOSTRE[item.id]
+          // Come Ctrl+C e Ctrl+X: così negli appunti ci sono anche le note.
+          if (item.id === "copy" || item.id === "cut") return { id: `portale-${item.id}`, label: item.label, disabled: item.disabled, onSelect: () => document.execCommand(item.id) }
+          if (item.id === "paste") return { id: "portale-paste", label: item.label, disabled: item.disabled, onSelect: paste }
           // Una voce nuova, non una copia: in una copia SuperDoc riconosce la sua e apre la sua finestra.
           return selector ? { id: `portale-${item.id}`, label: item.label, disabled: item.disabled, onSelect: () => press(find(selector)) } : item
         }),

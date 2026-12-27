@@ -2,8 +2,10 @@ import "superdoc/style.css"
 import "./style.css"
 import { SuperDoc } from "superdoc"
 
+import { guasta, segnaFormati, vaACapo, type Formati, type Modifica } from "./acapo.ts"
 import { controllaBattitura, eBattitura, eCorrezionePersa } from "./battitura.ts"
 import { fedele } from "./esporta.ts"
+import { daIncollare, dallaTesi, type Nodo, type Riga } from "./incolla.ts"
 import { ITALIANO } from "./italiano.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
 import { COMANDI_TOLTI, menuCorto } from "./superdoc.ts"
@@ -27,12 +29,21 @@ let portalAsks = false
 let fileName = "tesi.docx"
 /** Il file come è arrivato: chi salva lo ritrova uguale dove non ha toccato nulla. */
 let original = new Uint8Array()
+let author = ""
 let ready = false
 let dirty = false
 let saving = false
 /** Cambia a ogni modifica: dice se si è scritto ancora mentre il file partiva. */
 let changes = 0
 let exported = 0
+/** Le parole a cui si è cambiato il carattere (`acapo.ts`), e fin dove si è letto il registro delle modifiche. */
+let formati: Formati = new Map()
+let read: string | null = null
+/** Mentre il documento si riapre, o un testo di più capoversi si sta incollando, quello che si scrive non entra: lo si dice. */
+let busy: Promise<void> | null = null
+let writtenMeanwhile = false
+/** Chi aspetta la prossima modifica del documento. */
+let onNextChange: (() => void) | null = null
 
 function say(text: string) {
   status.textContent = text
@@ -45,9 +56,31 @@ function tellPortal(message: Record<string, unknown>, transfer: Transferable[] =
 
 const typing = controllaBattitura((show) => (lost.hidden = !show))
 
+/** Le parti di SuperDoc che servono per andare a capo senza guasti. */
+type Doc = {
+  changes: { list(input: { after?: string; limit: number }): Promise<{ items: Modifica[]; cursor: string | null }> }
+  selection: { current(): Promise<{ empty: boolean; target: { story?: unknown; segments: Array<{ blockId: string; range: { start: number } }> } | null }> }
+  blocks: {
+    list(): Promise<{ blocks: Array<{ nodeId: string; nodeType: string }> }>
+    split(input: { target: { kind: "block"; nodeType: string; nodeId: string }; offset: number }, options: { changeMode: "tracked" | "direct" }): Promise<{ success: boolean }>
+  }
+}
+const doc = () => (editor?.activeEditor as unknown as { doc?: Doc } | null)?.doc
+
+async function readChanges() {
+  const now = doc()
+  if (!now) return
+  const { items, cursor } = await now.changes.list({ limit: 1000, ...(read ? { after: read } : {}) })
+  if (now !== doc()) return
+  read = cursor ?? read
+  segnaFormati(formati, items)
+}
+
 function changed() {
   if (!ready) return
   typing.entrato()
+  onNextChange?.()
+  void readChanges().catch(() => {})
   changes += 1
   if (dirty) return
   dirty = true
@@ -86,23 +119,40 @@ function reservePage() {
 }
 
 function open(message: OpenMessage) {
+  fileName = message.nome
+  author = message.autore
+  original = new Uint8Array(message.file)
+  tracking.checked = message.modo === "revisioni"
+  mount(
+    message.file,
+    () => {
+      say(message.nome)
+      tellPortal({ type: "aperto" })
+    },
+    () => {
+      say("Non riesco ad aprire questo file Word.")
+      tellPortal({ type: "errore", messaggio: "L’editor non riesce ad aprire questo file Word." })
+    },
+  )
+}
+
+function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => void) {
   editor?.destroy()
   noteBox.hidden = true
   typing.entrato()
-  fileName = message.nome
-  original = new Uint8Array(message.file)
   ready = false
-  tracking.checked = message.modo === "revisioni"
+  formati = new Map()
+  read = null
   // Una pagina intera, su un telefono, verrebbe con le lettere alte 8 px: lì il testo va a capo sulla larghezza che c’è.
   const phone = window.matchMedia("(max-width: 640px)").matches
   editor = new SuperDoc({
     selector: "#editor",
     toolbar: "#toolbar",
-    document: new File([message.file], message.nome, {
+    document: new File([file], fileName, {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     }),
     documentMode: tracking.checked ? "suggesting" : "editing",
-    user: { name: message.autore },
+    user: { name: author },
     locale: "it",
     translations: { it: ITALIANO },
     modules: {
@@ -112,7 +162,7 @@ function open(message: OpenMessage) {
     ui: {
       toolbar: { excludeItems: COMANDI_TOLTI },
       search: { replaceControls: false },
-      contextMenu: { menuProvider: (_context, sections) => menuCorto(sections, (selector) => document.querySelector<HTMLElement>(selector)) },
+      contextMenu: { menuProvider: (_context, sections) => menuCorto(sections, (selector) => document.querySelector<HTMLElement>(selector), () => void pasteFromMenu()) },
     },
     viewOptions: { layout: phone ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
@@ -121,8 +171,7 @@ function open(message: OpenMessage) {
     telemetry: { enabled: false },
     onReady: () => {
       saveButton.disabled = false
-      say(message.nome)
-      tellPortal({ type: "aperto" })
+      onReady()
       // SuperDoc può aggiornarsi da solo mentre finisce di aprire: non è una modifica del docente.
       setTimeout(() => (ready = true), 300)
     },
@@ -136,11 +185,143 @@ function open(message: OpenMessage) {
       if (type === "pending") setTimeout(focusNewComment, 200)
       if (["add", "update", "deleted", "resolved"].includes(type)) changed()
     },
-    onContentError: () => {
-      say("Non riesco ad aprire questo file Word.")
-      tellPortal({ type: "errore", messaggio: "L’editor non riesce ad aprire questo file Word." })
-    },
+    onContentError,
   })
+}
+
+const exportFile = async () => {
+  const blob = await editor!.export({ triggerDownload: false, commentsType: "external", isFinalDoc: false })
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+/** Riapre il documento com’è adesso, nello stesso punto, e va a capo lì: è il solo modo per non guastare il carattere (`acapo.ts`). */
+async function reopen(at: { block: string; offset: number } | null, again: string) {
+  const pane = document.getElementById("editor") as HTMLElement
+  const { scrollTop } = pane
+  const zoom = editor!.getZoom()
+  say("Un momento…")
+  saveButton.disabled = true
+  await confirmDrafts()
+  const file = faithful(await exportFile())
+  // Da qui si riparte: anche i commenti scritti finora restano come sono.
+  original = new Uint8Array(file.slice(0))
+  await new Promise<void>((resolve, reject) =>
+    mount(file, resolve, () => {
+      // Non dovrebbe succedere; se succede le correzioni vanno al portale, non perse.
+      saving = true
+      tellPortal({ type: "salva", file, nome: fileName })
+      reject(new Error("Il documento non si riapre"))
+    }),
+  )
+  if (editor!.getZoom() !== zoom) editor!.setZoom(zoom)
+  const nodeType = at && (await doc()!.blocks.list()).blocks.find(({ nodeId }) => nodeId === at.block)?.nodeType
+  const done =
+    at && nodeType
+      ? await doc()!
+          .blocks.split({ target: { kind: "block", nodeType, nodeId: at.block }, offset: at.offset }, { changeMode: tracking.checked ? "tracked" : "direct" })
+          .then(({ success }) => success, () => false)
+      : false
+  for (let wait = 0; wait < 20 && Math.abs(pane.scrollTop - scrollTop) > 2; wait += 1) {
+    pane.scrollTop = scrollTop
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  changes += 1
+  say(done ? "Sei andato a capo: clicca dove vuoi continuare" : `Clicca nel testo e ${again}`)
+}
+
+/** Manda al motore un Invio o un pezzo da incollare e aspetta che entri. */
+async function send(event: Event) {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const entered = new Promise<void>((resolve) => {
+    onNextChange = resolve
+    late = setTimeout(resolve, 3000)
+  })
+  ;(document.activeElement ?? document.body).dispatchEvent(event)
+  await entered
+  clearTimeout(late)
+}
+
+const enter = () => send(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true }))
+const paste = (clipboardData: DataTransfer) => send(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+
+/** Un capoverso alla volta, così la tesi tiene il suo aspetto (`incolla.ts`). */
+async function pasteLines(lines: Riga[]) {
+  for (const [index, { html, testo }] of lines.entries()) {
+    if (index > 0) await enter()
+    if (!testo) continue
+    const data = new DataTransfer()
+    if (html) data.setData("text/html", html)
+    data.setData("text/plain", testo)
+    await paste(data)
+  }
+}
+
+function occupy(work: Promise<void>, failure: string) {
+  writtenMeanwhile = false
+  saveButton.disabled = true
+  busy = work
+    .catch(() => say(failure))
+    .finally(() => {
+      saveButton.disabled = false
+      busy = null
+      if (writtenMeanwhile) typing.persa()
+    })
+}
+
+/** L’Invio, o il testo incollato, che si è fermato per controllare. */
+async function checkNewParagraph(pasted: Riga[] | DataTransfer | null) {
+  const newParagraph = !Array.isArray(pasted) || pasted.length > 1
+  // Senza caratteri cambiati non si aspetta: quello che si scrive subito dopo deve arrivare dopo.
+  const selection = newParagraph && formati.size > 0 ? await doc()?.selection.current() : null
+  const target = selection?.target
+  const start = target?.segments[0]
+  if (start && guasta(formati, target?.story, start.blockId, start.range.start)) {
+    const at = pasted || !selection?.empty ? null : { block: start.blockId, offset: start.range.start }
+    return occupy(reopen(at, pasted ? "incolla di nuovo" : "premi di nuovo Invio"), "Non riesco ad andare a capo qui. Riprova.")
+  }
+  if (!pasted) void enter()
+  else if (!Array.isArray(pasted)) void paste(pasted)
+  else if (pasted.length === 1) void pasteLines(pasted)
+  else occupy(pasteLines(pasted), "Non riesco a incollare tutto. Controlla il testo.")
+}
+
+/** Il testo copiato da fuori, riga per riga; `null` se è un pezzo della tesi o non c’è testo. */
+function outsideText(clipboard: DataTransfer) {
+  const html = clipboard.getData("text/html")
+  const text = clipboard.getData("text/plain")
+  if (dallaTesi(clipboard.types, html) || (!text.trim() && !html)) return null
+  const lines = daIncollare(text, html ? (new DOMParser().parseFromString(html, "text/html").body as unknown as Nodo) : null)
+  return lines.some(({ testo }) => testo.trim()) ? lines : null
+}
+
+/** Dopo l’evento gli appunti non si leggono più: se ne tiene una copia. */
+function copyOf(clipboard: DataTransfer) {
+  const copy = new DataTransfer()
+  for (const kind of clipboard.types) if (kind !== "Files") copy.setData(kind, clipboard.getData(kind))
+  return copy
+}
+
+/** L’ultimo pezzo copiato dalla tesi, con le sue note: il browser, a chi incolla dal menu, ne dà solo le parole. */
+let copied: DataTransfer | null = null
+for (const type of ["copy", "cut"]) {
+  window.addEventListener(type, (event) => {
+    const { clipboardData } = event as ClipboardEvent
+    copied = clipboardData && dallaTesi(clipboardData.types, "") ? copyOf(clipboardData) : null
+  })
+}
+
+/** «Incolla» del tasto destro: gli stessi passi di Ctrl+V. */
+async function pasteFromMenu() {
+  const clipboard = new DataTransfer()
+  try {
+    for (const item of await navigator.clipboard.read())
+      for (const type of ["text/html", "text/plain"]) if (item.types.includes(type)) clipboard.setData(type, await (await item.getType(type)).text())
+  } catch {
+    return say("Per incollare premi Ctrl+V.")
+  }
+  if (busy || !ready) return
+  const words = (from: DataTransfer | null) => from?.getData("text/plain").replace(/\s+/g, " ").trim()
+  void checkNewParagraph(copied && words(copied) === words(clipboard) ? copied : (outsideText(clipboard) ?? clipboard))
 }
 
 function saveEnded() {
@@ -158,6 +339,7 @@ function faithful(saved: Uint8Array) {
 }
 
 async function save() {
+  await busy
   if (!editor || saving) return
   saving = true
   saveButton.disabled = true
@@ -170,8 +352,7 @@ async function save() {
   try {
     if (!(await confirmDrafts())) return failed("C’è un commento ancora aperto: confermalo o annullalo, poi salva.")
     exported = changes
-    const blob = await editor.export({ triggerDownload: false, commentsType: "external", isFinalDoc: false })
-    const file = faithful(new Uint8Array(await blob.arrayBuffer()))
+    const file = faithful(await exportFile())
     say("Salvo la revisione nel portale…")
     tellPortal({ type: "salva", file, nome: fileName }, [file])
   } catch {
@@ -209,15 +390,45 @@ tracking.addEventListener("change", () => {
 document.addEventListener("input", (event) => {
   if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
+/** Il testo della tesi, non i commenti o i riquadri; `body` quando il cursore non c’è. */
+function onText(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false
+  return target === document.body || Boolean(target.closest("#editor") && !target.closest("input, button, select, a, [data-sd-comment-text], .comments-dialog, .link-input-ctn"))
+}
 // Quello che si scrive sul testo, o a vuoto perché il cursore non c’è, deve cambiare il documento.
 for (const type of ["keydown", "beforeinput", "paste"]) {
   document.addEventListener(
     type,
     (event) => {
-      const { target } = event
-      if (!(target instanceof Element)) return
-      const onText = target === document.body || (target.closest("#editor") && !target.closest("input, button, select, a, [data-sd-comment-text], .comments-dialog, .link-input-ctn"))
-      if (ready && onText && eBattitura(event as KeyboardEvent)) typing.scritto()
+      if (!onText(event.target) || !eBattitura(event as KeyboardEvent)) return
+      if (busy) writtenMeanwhile ||= event.isTrusted
+      else if (ready) typing.scritto()
+    },
+    true,
+  )
+}
+// Andare a capo prima di una parola a cui si è cambiato il carattere, o incollare: prima si controlla (`acapo.ts`, `incolla.ts`).
+for (const type of ["keydown", "beforeinput", "paste"]) {
+  document.addEventListener(
+    type,
+    (event) => {
+      if (!event.isTrusted || !onText(event.target)) return
+      const stop = () => {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+      const clipboard = event instanceof ClipboardEvent ? event.clipboardData : null
+      const newParagraph = vaACapo(event as KeyboardEvent, clipboard?.getData("text/plain"))
+      if (busy) {
+        if (newParagraph || eBattitura(event as KeyboardEvent) || /^(Backspace|Delete)$/.test((event as KeyboardEvent).key ?? "")) stop()
+        return
+      }
+      if (!ready) return
+      const lines = clipboard && outsideText(clipboard)
+      if (!lines && (!newParagraph || formati.size === 0)) return
+      stop()
+      if (!clipboard || lines) return void checkNewParagraph(lines)
+      void checkNewParagraph(copyOf(clipboard))
     },
     true,
   )

@@ -29,7 +29,7 @@ Chi apre e salva senza toccare nulla deve ritrovare lo stesso documento. `src/es
 
 - toglie gli attributi e gli spazi dei nomi di SuperDoc, che Word non conosce;
 - lascia indipendenti i commenti che lo erano: le risposte vere, vecchie e nuove, restano risposte;
-- ridà alle due copie di un riquadro di testo lo stesso identificativo;
+- ridà alle due copie di un riquadro di testo lo stesso identificativo e la stessa correzione, segnata in tutte e due;
 - se la parte dei commenti è nuova, dichiara `mc:Ignorable`.
 
 Se qualcosa va storto parte il file di SuperDoc com'è: una revisione salvata vale più di una ripulita.
@@ -40,9 +40,17 @@ Con SuperDoc 2.23.0 una correzione accanto a un'immagine con il testo intorno po
 
 Le pagine sullo schermo le compone SuperDoc e possono andare a capo in modo diverso da Word; il file salvato non ne risente. Lo dice una riga in fondo.
 
+## Andare a capo dopo aver cambiato il carattere
+
+In SuperDoc 2.43.1, se si mette in grassetto una parola e poi si va a capo più indietro nello stesso capoverso, il grassetto si allarga a tutto il testo in mezzo, anche nel file. Succede solo finché il documento resta aperto. `src/acapo.ts` riconosce il caso dal registro delle modifiche (`doc.changes`); allora `src/main.ts` esporta il documento, lo riapre nello stesso punto e va a capo lì. Dura qualche istante, poi il docente clicca dove vuole continuare; «Annulla» non torna a prima della riapertura. Se intanto si è scritto qualcosa compare l'avviso.
+
+## Incollare
+
+Con SuperDoc 2.43.1 il capoverso dello studente in cui si incollava prendeva margini, interlinea e allineamento del testo incollato. `src/incolla.ts` tiene solo le parole, il corsivo, il grassetto e il sottolineato e incolla un capoverso alla volta, con un Invio in mezzo: il testo nuovo prende l'aspetto della tesi. Vale per Ctrl+V e per «Incolla» del tasto destro. Un pezzo copiato dalla tesi stessa resta a SuperDoc, che conserva anche le note.
+
 ## Aggiornare SuperDoc
 
-La versione è fissata in `package.json`. Prima di cambiarla vanno provati con file veri: aprire e salvare senza modifiche (le parti del .docx devono restare identiche), una correzione accanto a un'immagine, un commento dopo una nota, una risposta, la vista del telefono. Fra la 2.30 e la 2.37 quella vista non manda a capo il testo.
+La versione è fissata in `package.json`. Prima di cambiarla vanno provati con file veri: aprire e salvare senza modifiche (le parti del .docx devono restare identiche), una correzione accanto a un'immagine, un commento dopo una nota, una risposta, una parola in grassetto con un Invio prima, due capoversi incollati a metà di un altro, la vista del telefono. Fra la 2.30 e la 2.37 quella vista non manda a capo il testo.
 
 ## Telefono
 
