@@ -199,7 +199,7 @@ async function reopen(at: { block: string; offset: number } | null, again: strin
   const pane = document.getElementById("editor") as HTMLElement
   const { scrollTop } = pane
   const zoom = editor!.getZoom()
-  say("Un momento…")
+  say("Un momento, sistemo il documento (circa 10 secondi)…")
   saveButton.disabled = true
   await confirmDrafts()
   const file = faithful(await exportFile())

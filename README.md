@@ -42,7 +42,7 @@ Le pagine sullo schermo le compone SuperDoc e possono andare a capo in modo dive
 
 ## Andare a capo dopo aver cambiato il carattere
 
-In SuperDoc 2.43.1, se si mette in grassetto una parola e poi si va a capo più indietro nello stesso capoverso, il grassetto si allarga a tutto il testo in mezzo, anche nel file. Succede solo finché il documento resta aperto. `src/acapo.ts` riconosce il caso dal registro delle modifiche (`doc.changes`); allora `src/main.ts` esporta il documento, lo riapre nello stesso punto e va a capo lì. Dura qualche istante, poi il docente clicca dove vuole continuare; «Annulla» non torna a prima della riapertura. Se intanto si è scritto qualcosa compare l'avviso.
+In SuperDoc 2.43.1, se si mette in grassetto una parola e poi si va a capo più indietro nello stesso capoverso, il grassetto si allarga a tutto il testo in mezzo, anche nel file. Succede solo finché il documento resta aperto. `src/acapo.ts` riconosce il caso dal registro delle modifiche (`doc.changes`); allora `src/main.ts` esporta il documento, lo riapre nello stesso punto e va a capo lì. Con una tesi vera dura una decina di secondi, poi il docente clicca dove vuole continuare; «Annulla» non torna a prima della riapertura. Se intanto si è scritto qualcosa compare l'avviso.
 
 ## Incollare
 
