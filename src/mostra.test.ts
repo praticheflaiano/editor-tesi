@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { perConfronto, pezzi, readShow, scegli, trova, type Documento, type Nota, type Punto } from "./mostra.ts"
+import { perConfronto, pezzi, readShow, ritoccato, scegli, tornaInPagina, trova, type Documento, type Nota, type Punto } from "./mostra.ts"
 
 test("un messaggio «mostra» vale solo con un numero e una frase corta", () => {
   assert.deepEqual(readShow({ type: "mostra", id: 3, frase: "  una frase  " }), { id: 3, frase: "una frase", titolo: false })
@@ -36,6 +36,7 @@ function finto(corpo: string, note: Array<[string, string]> = [], cercate: strin
       if (nota) return nota.testo.includes(frase) ? [punto(nota.id)] : null
       return corpo.includes(frase) ? [punto("corpo")] : null
     },
+    vicino: async (pezzo, frase) => (corpo.includes(pezzo) && ritoccato(corpo, frase) ? [punto("corpo")] : null),
   }
 }
 
@@ -72,6 +73,17 @@ test("con il numero cambiato vale la nota più vicina con quel testo, ma dopo il
   assert.equal(id(await trova(inBody, "2 Bianchi, Il libro, p. 3")), "corpo")
 })
 
+test("un punto appena corretto si ritrova, senza finire su uno che gli somiglia appena", async () => {
+  // Una voce corta corretta in mezzo: sei parole di fila non restano.
+  assert.equal((await trova(finto("Rossi, M. (2011). Il laZZvoro oggi. Editore"), "Rossi, M. (2011). Il lavoro oggi. Editore")).esito, "pezzo")
+  assert.equal((await trova(finto("Verdi scrive che Il lavoro oggi. non basta"), "Rossi, M. (2011). Il lavoro oggi. Editore")).esito, "assente")
+  // La nota corretta resta quella con il suo numero, non la voce di bibliografia che ripete le stesse parole.
+  const voce = "Bianchi, Un libro molto lungo, Roma, Carocci, 2015"
+  const found = await trova(finto(voce, [["7", "Bianchi, UnZZ libro molto lungo, Roma, Carocci, 2015, p. 3"]]), `7 ${voce}, p. 3`)
+  assert.equal(id(found), "n0")
+  assert.equal(ritoccato("tutt’altra nota", voce), false)
+})
+
 test("se dentro la nota non si riesce a evidenziare, si va al suo richiamo nel testo", async () => {
   const base = finto("il corpo", [["4", "Verdi &amp; Neri, Opera"]])
   const doc: Documento = { ...base, cerca: async () => null }
@@ -86,7 +98,7 @@ test("un numero all’inizio di una frase del corpo non la fa prendere per una n
   assert.equal(id(found), "corpo")
 })
 
-const match = (nodeType: string, text: string, paragraphStyle = "") => ({ blocks: [{ nodeType, text, paragraphStyle: { styleId: paragraphStyle } }] })
+const match = (nodeType: string, text: string, paragraphStyle = "") => ({ snippet: text, blocks: [{ nodeType, paragraphStyle: { styleId: paragraphStyle } }] })
 
 test("fra più punti uguali non si va all’indice", () => {
   const items = [match("paragraph", "Il metodo 4", "Sommario1"), match("paragraph", "Si parla del metodo qui.")]
@@ -107,4 +119,13 @@ test("un titolo si cerca come titolo", async () => {
   const base = finto("Il metodo")
   await trova({ ...base, cerca: async (frase, nota, titolo) => (chiesti.push(Boolean(titolo)), base.cerca(frase, nota)) }, "Il metodo", true)
   assert.deepEqual(chiesti, [true])
+})
+
+test("la tesi aperta stretta torna in pagina solo quando c’è lo spazio per leggerla", () => {
+  assert.equal(tornaInPagina(587, true), false)
+  assert.equal(tornaInPagina(641, true), false)
+  assert.equal(tornaInPagina(900, true), true)
+  // Già in pagina, o riquadro nascosto: niente da rifare.
+  assert.equal(tornaInPagina(900, false), false)
+  assert.equal(tornaInPagina(0, true), false)
 })

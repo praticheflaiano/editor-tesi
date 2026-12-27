@@ -15,6 +15,11 @@ export function readShow(data: unknown): Richiesta | null {
   return text ? { id, frase: text, titolo: titolo === true } : null
 }
 
+/** La tesi aperta stretta va a capo da sé; da questa larghezza in su una pagina intera si legge (circa il 90%). */
+export function tornaInPagina(larghezza: number, aCapo: boolean) {
+  return aCapo && larghezza >= 740
+}
+
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'" }
 
 function sciolto(testo: string) {
@@ -41,6 +46,15 @@ export function pezzi(frase: string) {
   return found
 }
 
+const parole = (testo: string) => sciolto(testo).normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+/** Il docente ha appena corretto quel punto: il testo è ancora quello se tiene almeno tre parole su cinque. */
+export function ritoccato(testo: string, frase: string) {
+  const words = parole(frase)
+  const there = new Set(parole(testo))
+  return words.length > 0 && words.filter((word) => there.has(word)).length >= words.length * 0.6
+}
+
 export type Punto = {
   kind: "text"
   blockId: string
@@ -58,20 +72,22 @@ export type Nota = {
   tipo?: string
 }
 
-type Blocco = { nodeType?: string; text?: string; paragraphStyle?: { styleId?: string } }
+type Blocco = { nodeType?: string; paragraphStyle?: { styleId?: string } }
+/** `snippet`: le parole trovate con quello che hanno attorno nel capoverso, fino a 100 caratteri per parte. */
+type Riga = { blocks: Blocco[]; snippet?: string }
 
 /** Le righe dell’indice ripetono i titoli: chi clicca vuole il punto nel testo. */
 const INDICE = /^(sommario|toc|indice)/i
 
 /** Quale dei punti trovati mostrare: mai l’indice, se c’è altro; per un titolo, il titolo. */
-export function scegli<T extends { blocks: Blocco[] }>(items: T[], frase: string, titolo: boolean): T {
+export function scegli<T extends Riga>(items: T[], frase: string, titolo: boolean): T {
   const testo = items.filter((item) => !INDICE.test(item.blocks[0]?.paragraphStyle?.styleId ?? ""))
   const candidati = testo.length ? testo : items
   if (!titolo) return candidati[0]
   const uguale = perConfronto(frase)
   return (
     candidati.find((item) => item.blocks[0]?.nodeType === "heading") ??
-    candidati.find((item) => perConfronto(item.blocks[0]?.text ?? "") === uguale) ??
+    candidati.find((item) => perConfronto(item.snippet ?? "") === uguale) ??
     candidati[0]
   )
 }
@@ -80,6 +96,8 @@ export type Documento = {
   note(): Promise<Nota[]>
   /** La frase alla lettera, nel corpo o dentro una nota; `null` se non c’è. */
   cerca(frase: string, nota?: Nota, titolo?: boolean): Promise<Punto[] | null>
+  /** Un pezzo di `frase` nel corpo, ma solo in un capoverso che la contiene quasi tutta (`ritoccato`). */
+  vicino(pezzo: string, frase: string): Promise<Punto[] | null>
 }
 
 export type Trovato =
@@ -101,8 +119,9 @@ async function dentro(doc: Documento, nota: Nota): Promise<Trovato> {
 }
 
 /**
- * Nell’ordine: la nota con quel numero e quel testo; la frase intera nel corpo; un suo pezzo; la nota con quel testo e il
- * numero più vicino (i numeri cambiano se se ne aggiunge una, o ricominciano a ogni capitolo).
+ * Nell’ordine: la nota con quel numero e quel testo, anche ritoccato se nessun’altra ha il testo di prima; la frase intera
+ * nel corpo; un suo pezzo, meglio se nel capoverso ritoccato; la nota con quel testo e il numero più vicino (i numeri
+ * cambiano se se ne aggiunge una, o ricominciano a ogni capitolo).
  */
 export async function trova(doc: Documento, frase: string, titolo = false): Promise<Trovato> {
   const text = sciolto(frase)
@@ -110,14 +129,19 @@ export async function trova(doc: Documento, frase: string, titolo = false): Prom
   let candidates: Nota[] = []
   if (asNote) {
     const wanted = perConfronto(asNote[2]).slice(0, 60)
-    candidates = (await doc.note()).filter((nota) => perConfronto(nota.testo).includes(wanted))
-    const same = candidates.find((nota) => nota.numero === asNote[1])
+    const all = await doc.note()
+    candidates = all.filter((nota) => perConfronto(nota.testo).includes(wanted))
+    const same = (candidates.length ? candidates : all.filter((nota) => ritoccato(nota.testo, asNote[2]))).find((nota) => nota.numero === asNote[1])
     if (same) return dentro(doc, same)
   }
   const whole = await doc.cerca(text, undefined, titolo)
   if (whole) return { esito: "trovato", punti: whole, ambito: "text", vai: whole[0], nota: null }
-  for (const piece of pezzi(text)) {
-    const punti = await doc.cerca(piece)
+  // Prima il capoverso che la contiene quasi tutta: le stesse sei parole possono stare anche altrove. Una voce di
+  // bibliografia è corta: corretta in mezzo, di sei parole di fila non ne restano e ne bastano tre.
+  const words = text.split(/\s+/)
+  const three = titolo ? [] : words.slice(0, 12).flatMap((_, start) => (start + 3 <= words.length ? [words.slice(start, start + 3).join(" ")] : []))
+  for (const search of [...[...pezzi(text), ...three].map((piece) => () => doc.vicino(piece, text)), ...pezzi(text).map((piece) => () => doc.cerca(piece))]) {
+    const punti = await search()
     if (punti) return { esito: "pezzo", punti, ambito: "text", vai: punti[0], nota: null }
   }
   if (!asNote) return { esito: "assente" }
@@ -150,13 +174,15 @@ type DocApi = {
   query: {
     match(input: { select: { type: "text"; pattern: string }; in?: Punto["story"] }): Promise<{
       total: number
-      items: Array<{ blocks: Array<Blocco & { blockId: string; range: Punto["range"] }> }>
+      items: Array<{ snippet: string; blocks: Array<Blocco & { blockId: string; range: Punto["range"] }> }>
     }>
   }
 }
 
 /** Cerca nel documento aperto e mostra quello che trova. `senzaNote`: nella vista a capo le note non sono sulla pagina. */
 export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
+  const punti = (blocks: Array<{ blockId: string; range: Punto["range"] }>, story?: Punto["story"]) =>
+    blocks.map((block): Punto => ({ kind: "text", blockId: block.blockId, range: block.range, ...(story ? { story } : {}) }))
   let marker: ReturnType<Superdoc["ui"]["decorations"]["highlight"]> | null = null
   const doc = () => (superdoc.activeEditor as { doc: DocApi }).doc
 
@@ -180,7 +206,14 @@ export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
         .query.match({ select: { type: "text", pattern: frase }, ...(story ? { in: story } : {}) })
         .catch(() => null)
       if (!found?.total) return null
-      return scegli(found.items, frase, titolo).blocks.map((block) => ({ kind: "text", blockId: block.blockId, range: block.range, ...(story ? { story } : {}) }))
+      return punti(scegli(found.items, frase, titolo).blocks, story)
+    },
+    vicino: async (pezzo, frase) => {
+      const found = await doc()
+        .query.match({ select: { type: "text", pattern: pezzo } })
+        .catch(() => null)
+      const near = found?.items.filter((item) => ritoccato(item.snippet ?? "", frase)) ?? []
+      return near.length ? punti(scegli(near, frase, false).blocks) : null
     },
   }
 

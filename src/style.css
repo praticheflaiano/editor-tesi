@@ -67,6 +67,12 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
 .accanto .azioni { flex: none; gap: 8px; font-size: 16px; }
 .accanto .barra button { min-height: 44px; padding: 0 12px; font-size: 16px; }
 .accanto .modo { flex: none; min-height: 44px; white-space: nowrap; }
+/* Riquadro molto stretto: su una riga sola «Salva revisione» uscirebbe dal bordo. */
+@media (max-width: 520px) {
+  .accanto .barra { flex-wrap: wrap; }
+  .accanto .barra p { flex-basis: 100%; }
+  .accanto .azioni { flex: 1; }
+}
 /* Sola lettura (il riquadro della tesi nel portale): resta la pagina, con A−/A+ in un angolo e il collegamento al codice (licenza AGPL). */
 .lettura :is(#stato, .modo, #salva, #chiudi, #toolbar, .piede span) { display: none; }
 .lettura .piede { padding: 2px 12px; }
