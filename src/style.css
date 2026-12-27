@@ -39,8 +39,8 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
 .superdoc--web-layout [data-v2-note-ref] { color: #0b4f9e !important; cursor: pointer; }
 .nota { display: flex; align-items: center; gap: 12px; max-height: 40dvh; overflow: auto; padding: 10px 14px; background: #fff; border-top: 2px solid #1f5a44; line-height: 1.5; }
 .nota[hidden] { display: none; }
-.nota p { flex: 1; margin: 0; }
-.nota button { min-height: 44px; padding: 0 12px; border: 1px solid #1f5a44; border-radius: 10px; background: #fff; color: #1f5a44; font: inherit; }
+.nota p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.nota button { flex: none; max-width: 6.5em; min-height: 44px; padding: 0 12px; border: 1px solid #1f5a44; border-radius: 10px; background: #fff; color: #1f5a44; font: inherit; }
 .sd-find-replace__input, .sd-find-replace__count { font-size: 16px !important; }
 .non-entrata { margin: 0; padding: 10px 16px; background: #fdf3d0; border-bottom: 2px solid #8a6100; font-weight: 600; line-height: 1.5; }
 .non-entrata[hidden] { display: none; }
