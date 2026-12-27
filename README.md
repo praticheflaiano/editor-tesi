@@ -17,7 +17,7 @@ L'editor è una pagina statica. Non ha un server, non salva dati e non contiene 
 
 Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conferma il portale prima di chiudere; con un portale più vecchio, che chiude e basta, chiede l'editor. Prima di preparare il file i commenti scritti e non confermati si confermano da soli.
 
-Se il file non si apre l'editor manda `{ type: "errore", messaggio }` al posto di `aperto`.
+Se il file non si apre l'editor manda `{ type: "errore", messaggio }` al posto di `aperto`. Vale anche per un .docx con il testo tagliato a metà, che SuperDoc aprirebbe mostrandone solo la prima parte (`tagliato` in `src/superdoc.ts`).
 
 ## Sola lettura
 

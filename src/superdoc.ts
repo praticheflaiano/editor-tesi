@@ -1,3 +1,5 @@
+import { strFromU8, unzipSync } from "fflate"
+
 /**
  * Quello che l’editor cambia in SuperDoc oltre ai testi (`italiano.ts`): il menu del tasto destro, i comandi della barra
  * e un difetto del riquadro dei commenti, corretto da `vite.config.ts` mentre si costruisce.
@@ -70,4 +72,18 @@ export const COMANDI_TOLTI = ["ai", "image", "table-of-contents", "watermark", "
  */
 export function nonAperto(exception: object) {
   return !["diagnosticCode", "itemName", "source"].some((field) => field in exception)
+}
+
+/**
+ * Se il testo della tesi, nel file, si ferma a metà: SuperDoc ne mostrerebbe la prima parte come se fosse tutta, e salvandola il resto
+ * andrebbe perso. Word un file così lo rifiuta. Si guarda solo la fine: di un file che non si legge si occupa SuperDoc.
+ */
+export function tagliato(file: Uint8Array) {
+  try {
+    const texts = Object.values(unzipSync(file, { filter: ({ name }) => /^word\/document\d*\.xml$/.test(name) }))
+    // Senza gli zeri si legge anche il testo scritto a due byte per lettera.
+    return texts.some((bytes) => !/<\/(?:[\w.-]+:)?document\s*>/.test(strFromU8(bytes.slice(-4096).filter(Boolean), true)))
+  } catch {
+    return false
+  }
 }

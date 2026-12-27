@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
-import { confermaConUnClic, menuCorto, nonAperto, SUPERDOC_FILE } from "./superdoc.ts"
+import { strToU8, zipSync } from "fflate"
+
+import { confermaConUnClic, menuCorto, nonAperto, SUPERDOC_FILE, tagliato } from "./superdoc.ts"
 
 const chunks = new URL("../node_modules/superdoc/dist/chunks/", import.meta.url)
 const file = readdirSync(chunks).find((name) => SUPERDOC_FILE.test(`/superdoc/dist/chunks/${name}`)) ?? ""
@@ -47,4 +49,17 @@ test("un file che non si apre si dice al portale; un avviso, la barra o un link 
   assert.ok(!nonAperto({ error, diagnosticCode: "PARSE_ERROR", diagnosticStage: "parse", severity: "error", internalCode: "x", message: "x" }))
   assert.ok(!nonAperto({ error, originalError: error, itemName: "zoom" }))
   assert.ok(!nonAperto({ error, source: "hyperlinks.onActivate" }))
+})
+
+test("un file con il testo tagliato a metà non si apre: se ne vedrebbe solo la prima parte", () => {
+  const xml = '<?xml version="1.0"?><w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Inizio e fine</w:t></w:r></w:p></w:body></w:document>\n'
+  const file = (text: Uint8Array, name = "word/document.xml") => zipSync({ "[Content_Types].xml": strToU8("<Types/>"), [name]: text })
+  assert.equal(tagliato(file(strToU8(xml))), false)
+  assert.equal(tagliato(file(strToU8(xml.slice(0, 70)))), true)
+  assert.equal(tagliato(file(strToU8(xml.slice(0, 70)), "word/document2.xml")), true)
+  // Testo a due byte per lettera: Word lo accetta.
+  assert.equal(tagliato(file(new Uint8Array(Buffer.from(`\ufeff${xml}`, "utf16le")))), false)
+  // Non è uno zip, o il testo non c’è: lo dice SuperDoc.
+  assert.equal(tagliato(new Uint8Array([1, 2, 3])), false)
+  assert.equal(tagliato(zipSync({ "a.xml": strToU8("<a/>") })), false)
 })

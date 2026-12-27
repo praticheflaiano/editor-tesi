@@ -8,7 +8,7 @@ import { fedele } from "./esporta.ts"
 import { daIncollare, dallaTesi, type Nodo, type Riga } from "./incolla.ts"
 import { ITALIANO } from "./italiano.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
-import { COMANDI_TOLTI, menuCorto, nonAperto } from "./superdoc.ts"
+import { COMANDI_TOLTI, menuCorto, nonAperto, tagliato } from "./superdoc.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
@@ -142,6 +142,9 @@ function open(message: OpenMessage) {
 
 function mount(file: ArrayBuffer, onReady: () => void, onFailure: () => void) {
   editor?.destroy()
+  editor = null
+  const pane = document.getElementById("editor") as HTMLElement
+  pane.style.visibility = ""
   noteBox.hidden = true
   typing.entrato()
   ready = false
@@ -155,8 +158,11 @@ function mount(file: ArrayBuffer, onReady: () => void, onFailure: () => void) {
   const failed = () => {
     if (answered) return
     answered = true
+    // SuperDoc mette qui un riquadro schiacciato e poco leggibile: il motivo sta già nella riga in alto.
+    pane.style.visibility = "hidden"
     onFailure()
   }
+  if (tagliato(new Uint8Array(file))) return failed()
   editor = new SuperDoc({
     selector: "#editor",
     ...(reading ? {} : { toolbar: "#toolbar" }),
@@ -183,7 +189,8 @@ function mount(file: ArrayBuffer, onReady: () => void, onFailure: () => void) {
     },
     viewOptions: { layout: reflow ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
-    zoom: reflow ? { mode: "manual", initial: 125 } : { mode: "fit-width", fitWidth: { min: reading ? 20 : 40, max: 125 } },
+    // SuperDoc arrotonda all’1% intero: senza qualche punto di margine la pagina sporge e nasce una barra per scorrere di lato.
+    zoom: reflow ? { mode: "manual", initial: 125 } : { mode: "fit-width", fitWidth: { min: reading ? 20 : 40, max: 125, padding: 6 } },
     // Nessun dato esce dal browser: SuperDoc di suo manda un evento a ogni apertura (ingest.superdoc.dev).
     telemetry: { enabled: false },
     onReady: () => {
