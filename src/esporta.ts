@@ -3,7 +3,8 @@
  * - SuperDoc aggiunge ai commenti e alle modifiche nuove attributi suoi, di spazi dei nomi che Word non conosce. Quello dei
  *   commenti non è nemmeno fra quelli da ignorare (`mc:Ignorable`): Word potrebbe rifiutare il file;
  * - un commento indipendente non diventa la risposta di un altro perché sta dentro le stesse parole;
- * - le due copie di un riquadro di testo, anche nelle intestazioni (`mc:Choice` e `mc:Fallback`) riprendono lo stesso identificativo, come le scrive Word.
+ * - le due copie di un riquadro di testo (`mc:Choice` e `mc:Fallback`), anche nelle intestazioni, riprendono lo stesso identificativo e,
+ *   se il docente ha corretto il riquadro, la stessa correzione: SuperDoc nella copia di riserva la scriveva senza segnarla.
  *
  * Si cambiano solo questi pezzi, nel testo dell’XML: rileggerlo e riscriverlo cambierebbe tutto il documento.
  */
@@ -97,6 +98,20 @@ function withSameIds(saved: string, opened: string) {
   return text + saved.slice(from)
 }
 
+const FALLBACK = /(<mc:Choice\b(?:(?!<mc:|<w:txbxContent>)[\s\S])*<w:txbxContent>)((?:(?!<mc:|<\/?w:txbxContent>)[\s\S])*)(<\/w:txbxContent>(?:(?!<mc:Choice|<w:txbxContent>)[\s\S])*<mc:Fallback>(?:(?!<mc:|<w:txbxContent>)[\s\S])*<w:txbxContent>)((?:(?!<mc:|<\/?w:txbxContent>)[\s\S])*)(?=<\/w:txbxContent>)/g
+
+const paragraphs = (xml: string) => [...xml.matchAll(/<w:p(?=\s)[^>]*?\sw14:paraId="([^"]*)"/g)].map((match) => match[1]).join()
+
+/** Un riquadro corretto dal docente: la copia di riserva, che nel file aperto diceva lo stesso, torna uguale all’altra. */
+function withSameText(saved: string, opened: string) {
+  const text = (xml: string) => xml.replace(/<[^>]*>/g, "")
+  const boxes = new Map([...opened.matchAll(FALLBACK)].filter(([, , first, , second]) => paragraphs(first) && text(first) === text(second)).map(([, , first]) => [paragraphs(first), first]))
+  return saved.replace(FALLBACK, (all, before: string, first: string, between: string) => {
+    const same = boxes.get(paragraphs(first))
+    return same === undefined || same === first ? all : before + first + between + first
+  })
+}
+
 /** Se la parte dei commenti è nuova, gli attributi più recenti (`w14`, `w15`) si dichiarano ignorabili, come fa Word. */
 function withIgnorable(xml: string) {
   return xml.replace(/<w:comments(?=\s)[^>]*?(?=\/?>)/, (root) => {
@@ -117,7 +132,7 @@ export function fedele(saved: Uint8Array, opened: Uint8Array): Uint8Array {
   const next: Parts = Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, withoutSuperDoc(xml!)]))
   if (next[EXTENDED]) next[EXTENDED] = withoutNewParents(next, before)
   if (next[COMMENTS] && !before[COMMENTS]) next[COMMENTS] = withIgnorable(next[COMMENTS])
-  for (const [name, xml] of Object.entries(next)) if (before[name] && xml !== before[name]) next[name] = withSameIds(xml!, before[name])
+  for (const [name, xml] of Object.entries(next)) if (before[name] && xml !== before[name]) next[name] = withSameText(withSameIds(xml!, before[name]), before[name])
   const changed = Object.keys(next).filter((name) => next[name] !== parts[name])
   if (changed.length === 0) return saved
   if (typeof DOMParser !== "undefined") {
