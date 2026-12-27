@@ -92,6 +92,23 @@ export function scegli<T extends Riga>(items: T[], frase: string, titolo: boolea
   )
 }
 
+/** Quante occorrenze si provano prima di rinunciare. */
+const PROVE = 12
+
+/**
+ * La prima, nell’ordine di `scegli`, a cui l’editor arriva: il testo di una casella (le didascalie accanto alle figure) si
+ * trova ma non si può né mostrare né evidenziare, e la stessa voce di solito è anche in bibliografia.
+ */
+export async function raggiungibile<T extends Riga>(items: T[], frase: string, titolo: boolean, arriva: (item: T) => Promise<boolean>): Promise<T | null> {
+  let left = items
+  for (let attempt = 0; left.length && attempt < PROVE; attempt++) {
+    const best = scegli(left, frase, titolo)
+    if (await arriva(best)) return best
+    left = left.filter((item) => item !== best)
+  }
+  return null
+}
+
 export type Documento = {
   note(): Promise<Nota[]>
   /** La frase alla lettera, nel corpo o dentro una nota; `null` se non c’è. */
@@ -165,7 +182,7 @@ export async function trova(doc: Documento, frase: string, titolo = false): Prom
 type Superdoc = {
   activeEditor: unknown
   ui: {
-    viewport: { scrollIntoView(input: { target: never; block: "center"; behavior: "instant" }): Promise<unknown> }
+    viewport: { scrollIntoView(input: { target: never; block: "center"; behavior: "instant" }): Promise<{ success?: boolean } | undefined> }
     decorations: {
       highlight(id: string, options: { className: string; scope: "text" | "block" }): { replace(targets: never): unknown; clear(): unknown; dispose(): unknown }
     }
@@ -196,6 +213,10 @@ export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
     blocks.map((block): Punto => ({ kind: "text", blockId: block.blockId, range: block.range, ...(story ? { story } : {}) }))
   let marker: ReturnType<Superdoc["ui"]["decorations"]["highlight"]> | null = null
   const doc = () => (superdoc.activeEditor as { doc: DocApi }).doc
+  const vai = (punto: Punto) => superdoc.ui.viewport.scrollIntoView({ target: punto as never, block: "center", behavior: "instant" })
+  /** Una richiesta superata non deve spostare la pagina. */
+  let valida = () => true
+  const arriva = async (item: { blocks: Array<{ blockId: string; range: Punto["range"] }> }) => !valida() || (await vai(punti(item.blocks)[0]))?.success !== false
 
   const documento: Documento = {
     // Si rileggono ogni volta: il docente intanto può aver corretto.
@@ -217,14 +238,17 @@ export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
         .query.match({ select: { type: "text", pattern: frase }, ...(story ? { in: story } : {}) })
         .catch(() => null)
       if (!found?.total) return null
-      return punti(scegli(found.items, frase, titolo).blocks, story)
+      if (story) return punti(found.items[0].blocks, story)
+      const best = await raggiungibile(found.items, frase, titolo, arriva)
+      return best && punti(best.blocks)
     },
     vicino: async (pezzo, frase) => {
       const found = await doc()
         .query.match({ select: { type: "text", pattern: pezzo } })
         .catch(() => null)
       const near = found?.items.filter((item) => ritoccato(item.snippet ?? "", frase)) ?? []
-      return near.length ? punti(scegli(near, frase, false).blocks) : null
+      const best = await raggiungibile(near, frase, false, arriva)
+      return best && punti(best.blocks)
     },
   }
 
@@ -234,6 +258,7 @@ export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
     },
     /** `ancora` dice se è sempre l’ultima richiesta: una superata non deve spostare la pagina. */
     async mostra(frase: string, titolo: boolean, ancora: () => boolean) {
+      valida = ancora
       const found = await trova(documento, frase, titolo)
       if (!ancora()) return { esito: found.esito, nota: null }
       marker?.dispose()
@@ -241,7 +266,7 @@ export function mostratore(superdoc: Superdoc, senzaNote: () => boolean) {
       if (found.esito === "assente") return { esito: found.esito, nota: null }
       marker = superdoc.ui.decorations.highlight("punto", { className: "punto", scope: found.ambito })
       marker.replace(found.punti as never)
-      await superdoc.ui.viewport.scrollIntoView({ target: found.vai as never, block: "center", behavior: "instant" })
+      await vai(found.vai)
       return { esito: found.esito, nota: found.nota }
     },
   }

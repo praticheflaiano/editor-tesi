@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { perConfronto, pezzi, readShow, ritoccato, scegli, tornaInPagina, trova, type Documento, type Nota, type Punto } from "./mostra.ts"
+import { perConfronto, pezzi, readShow, ritoccato, scegli, tornaInPagina, trova, type Documento, type Nota, type Punto, raggiungibile } from "./mostra.ts"
 
 test("un messaggio «mostra» vale solo con un numero e una frase corta", () => {
   assert.deepEqual(readShow({ type: "mostra", id: 3, frase: "  una frase  " }), { id: 3, frase: "una frase", titolo: false })
@@ -141,4 +141,13 @@ test("la tesi aperta stretta torna in pagina solo quando c’è lo spazio per le
   // Già in pagina, o riquadro nascosto: niente da rifare.
   assert.equal(tornaInPagina(900, false), false)
   assert.equal(tornaInPagina(0, true), false)
+})
+
+test("un punto in una casella di testo, dove l’editor non arriva, lascia il posto al successivo", async () => {
+  const riga = (blockId: string) => ({ blocks: [{ blockId, nodeType: "paragraph" }], snippet: "Rossi, M. (2001). Titolo" })
+  const arriva = (chiuse: string[]) => async (item: { blocks: Array<{ blockId: string }> }) => !chiuse.includes(item.blocks[0].blockId)
+  const righe = [riga("casella"), riga("bibliografia")]
+  assert.equal(await raggiungibile(righe, "Rossi, M. (2001). Titolo", false, arriva(["casella"])), righe[1])
+  assert.equal(await raggiungibile(righe, "Rossi, M. (2001). Titolo", false, arriva([])), righe[0])
+  assert.equal(await raggiungibile(righe, "Rossi, M. (2001). Titolo", false, arriva(["casella", "bibliografia"])), null)
 })
