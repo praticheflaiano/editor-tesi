@@ -108,7 +108,12 @@ export type Trovato =
  * L’evidenza va sul capoverso intero: sul solo testo di una nota, o sul solo numerino, SuperDoc non la disegna. Se dentro la
  * nota non si arriva (nella vista a capo non è sulla pagina) si evidenzia il capoverso che la richiama.
  */
-async function dentro(doc: Documento, nota: Nota): Promise<Trovato> {
+async function dentro(doc: Documento, nota: Nota, frase = ""): Promise<Trovato> {
+  // In una nota lunga si va alle parole chieste, non al suo inizio.
+  for (const piece of frase ? [frase, ...pezzi(frase)] : []) {
+    const punti = await doc.cerca(piece, nota)
+    if (punti) return { esito: "trovato", punti: punti.slice(0, 1), ambito: "block", vai: punti[0], nota }
+  }
   const words = sciolto(nota.testo).trim().split(/\s+/)
   // Le prime tre parole; se il motore non le ritrova uguali, altre tre più avanti.
   for (let start = 0; start === 0 || start + 3 <= words.length; start += 3) {
@@ -120,7 +125,8 @@ async function dentro(doc: Documento, nota: Nota): Promise<Trovato> {
 
 /**
  * Nell’ordine: la nota con quel numero e quel testo, anche ritoccato se nessun’altra ha il testo di prima; la frase intera
- * nel corpo; un suo pezzo, meglio se nel capoverso ritoccato; la nota con quel testo e il numero più vicino (i numeri
+ * nel corpo; la nota che la contiene tutta (di una nota lunga il portale manda solo le parole attorno al punto, senza
+ * numero); un suo pezzo, meglio se nel capoverso ritoccato; la nota con quel testo e il numero più vicino (i numeri
  * cambiano se se ne aggiunge una, o ricominciano a ogni capitolo).
  */
 export async function trova(doc: Documento, frase: string, titolo = false): Promise<Trovato> {
@@ -136,6 +142,11 @@ export async function trova(doc: Documento, frase: string, titolo = false): Prom
   }
   const whole = await doc.cerca(text, undefined, titolo)
   if (whole) return { esito: "trovato", punti: whole, ambito: "text", vai: whole[0], nota: null }
+  if (!titolo) {
+    const wanted = perConfronto(text)
+    const inside = (await doc.note()).find((nota) => perConfronto(nota.testo).includes(wanted))
+    if (inside) return dentro(doc, inside, text)
+  }
   // Prima il capoverso che la contiene quasi tutta: le stesse sei parole possono stare anche altrove. Una voce di
   // bibliografia è corta: corretta in mezzo, di sei parole di fila non ne restano e ne bastano tre.
   const words = text.split(/\s+/)

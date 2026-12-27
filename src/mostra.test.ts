@@ -66,6 +66,19 @@ test("una nota si cerca per numero e testo, anche se la stessa scritta c’è in
   assert.equal(found.ambito, "block")
 })
 
+test("una frase più avanti in una nota lunga, senza numero, si trova nella nota e non in un pezzo simile del corpo", async () => {
+  const titolo = "Rossi, M. (2019). Il viaggio delle parole nel tempo. Editore"
+  const cercate: string[] = []
+  const doc = finto("Rossi, M. (2019). Il viaggio delle parole", [["1", "Altra nota"], ["51", `Immagini tratte da: ${titolo}. Caselle 3, 6, 24`]], cercate)
+  const found = await trova(doc, titolo)
+  assert.equal(found.esito, "trovato")
+  assert.equal(id(found), "n1")
+  assert.equal(cercate.at(-1), titolo)
+  // Se la frase è nel corpo tutta intera, vale il corpo; un titolo di capitolo non si cerca nelle note.
+  assert.equal(id(await trova(finto(titolo, [["51", titolo]]), titolo)), "corpo")
+  assert.equal((await trova(finto("il corpo", [["51", "Il viaggio delle parole"]]), "Il viaggio delle parole", true)).esito, "assente")
+})
+
 test("con il numero cambiato vale la nota più vicina con quel testo, ma dopo il corpo", async () => {
   const doc = finto("il corpo", [["1", "Bianchi, Il libro, p. 3"], ["9", "Bianchi, Il libro, p. 3"]])
   assert.equal(id(await trova(doc, "8 Bianchi, Il libro, p. 3")), "n1")
