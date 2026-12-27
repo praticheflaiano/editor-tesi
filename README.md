@@ -8,8 +8,8 @@ Editor di file Word (.docx) usato dal **Portale Docenti** per correggere le tesi
 
 L'editor è una pagina statica. Non ha un server, non salva dati e non contiene chiavi. Il portale lo apre in un iframe e i due si parlano solo con `postMessage`:
 
-1. l'editor manda `{ type: "pronto", versione: 2 }` alla finestra che lo contiene;
-2. il portale risponde con `{ type: "apri", versione: 2, file: ArrayBuffer, nome, autore, modo: "revisioni" | "modifica" }`;
+1. l'editor manda `{ type: "pronto", versione: 2, lettura: true }` alla finestra che lo contiene;
+2. il portale risponde con `{ type: "apri", versione: 2, file: ArrayBuffer, nome, autore, modo: "revisioni" | "modifica" | "lettura" }`;
 3. con «Salva revisione» l'editor esporta il .docx e manda `{ type: "salva", file, nome }` **solo** all'origine che ha aperto il documento;
 4. il portale risponde `{ type: "salvato" }` oppure `{ type: "errore", messaggio }`;
 5. l'editor manda anche `aperto`, `modificato` (alla prima modifica dopo l'apertura o dopo un salvataggio, compreso un commento appena scritto) e `chiudi`;
@@ -17,21 +17,50 @@ L'editor è una pagina statica. Non ha un server, non salva dati e non contiene 
 
 Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conferma il portale prima di chiudere; con un portale più vecchio, che chiude e basta, chiede l'editor. Prima di preparare il file i commenti scritti e non confermati si confermano da soli.
 
+Se il file non si apre l'editor manda `{ type: "errore", messaggio }` al posto di `aperto`. Vale anche per un .docx con il testo tagliato a metà, che SuperDoc aprirebbe mostrandone solo la prima parte (`tagliato` in `src/superdoc.ts`).
+
+## Sola lettura
+
+Con `modo: "lettura"` il portale mostra la tesi impaginata, con i commenti e le modifiche che ci sono già, senza poterla cambiare: restano la pagina intera (anche sul telefono), «A−», «A+» e il collegamento al codice, che la licenza richiede. Non si scrive, non si risponde ai commenti, non si accettano modifiche e non parte nessun `modificato` o `salva`. `lettura: true` nel messaggio «pronto» dice al portale che l'editor lo sa fare: uno più vecchio aprirebbe la tesi da correggere. Un portale che non conosce il campo lo ignora e continua a correggere come prima.
+
 ## Testi in italiano
 
-La barra, la ricerca e il menu del tasto destro si traducono con la configurazione di SuperDoc. Il resto è in inglese nel suo codice: `vite.config.ts` lo corregge durante la build con le tabelle di `src/superdoc-italiano.ts`, che contengono anche la correzione del commento perso con un clic fuori dal riquadro. Dopo un aggiornamento di SuperDoc la build si ferma se un testo non c'è più.
+SuperDoc accetta una lingua nuova con `locale` e `translations`: i testi sono in `src/italiano.ts`. Dopo un aggiornamento un test elenca quelli che mancano o che non servono più.
 
-Dal menu del tasto destro mancano le voci sulle tabelle che aprono finestre solo in inglese: gli stessi comandi sono nella barra, in «Modifica la tabella». «Commenta» e «Inserisci un link» premono il fumetto a lato e il «Link» della barra, per lo stesso motivo.
+`src/superdoc.ts` toglie dal menu del tasto destro e dalla barra i comandi che a chi corregge non servono. «Commenta» e «Inserisci un link» del menu premono il fumetto a lato e il «Link» della barra. Una sola correzione al codice di SuperDoc, applicata da `vite.config.ts` durante la build: un clic fuori dal riquadro conferma il commento che si sta scrivendo, invece di cancellarlo. Se un aggiornamento cambia quel punto la build si ferma.
 
-SuperDoc non avvisa di alcune modifiche (elenchi, link, note, stili): la build aggiunge il segnale, altrimenti il portale lascerebbe uscire senza chiedere.
+## Il file salvato
 
-## Commenti e note
+Chi apre e salva senza toccare nulla deve ritrovare lo stesso documento. `src/esporta.ts` confronta il file preparato da SuperDoc con quello aperto e, nel solo testo dell'XML:
 
-SuperDoc 2.23.0 aggancia un commento un carattere più avanti per ogni nota che lo precede nel paragrafo. `src/commenti.ts` corregge la posizione prima che il commento venga creato. Dopo un aggiornamento di SuperDoc un test chiede di ricontrollare: se il difetto è stato risolto, la correzione va tolta.
+- toglie gli attributi e gli spazi dei nomi di SuperDoc, che Word non conosce;
+- lascia indipendenti i commenti che lo erano: le risposte vere, vecchie e nuove, restano risposte;
+- ridà alle due copie di un riquadro di testo lo stesso identificativo e la stessa correzione, segnata in tutte e due;
+- se la parte dei commenti è nuova, dichiara `mc:Ignorable`.
+
+Se qualcosa va storto parte il file di SuperDoc com'è: una revisione salvata vale più di una ripulita.
+
+## Quello che si scrive e non entra
+
+Con SuperDoc 2.23.0 una correzione accanto a un'immagine con il testo intorno poteva sparire: dopo ogni lettera il motore ricalcolava l'impaginazione per decine di secondi e intanto rifiutava i clic. Dalla 2.33.0 entra subito. Resta un avviso (`src/battitura.ts`): compare se si scrive e dopo 8 secondi il documento non è cambiato, e sparisce alla prima modifica che entra.
+
+Le pagine sullo schermo le compone SuperDoc e possono andare a capo in modo diverso da Word; il file salvato non ne risente. Lo dice una riga in fondo.
+
+## Andare a capo dopo aver cambiato il carattere
+
+In SuperDoc 2.43.1, se si mette in grassetto una parola e poi si va a capo più indietro nello stesso capoverso, il grassetto si allarga a tutto il testo in mezzo, anche nel file. Succede solo finché il documento resta aperto. `src/acapo.ts` riconosce il caso dal registro delle modifiche (`doc.changes`); allora `src/main.ts` esporta il documento, lo riapre nello stesso punto e va a capo lì. Con una tesi vera dura una decina di secondi, poi il docente clicca dove vuole continuare; «Annulla» non torna a prima della riapertura. Se intanto si è scritto qualcosa compare l'avviso.
+
+## Incollare
+
+Con SuperDoc 2.43.1 il capoverso dello studente in cui si incollava prendeva margini, interlinea e allineamento del testo incollato. `src/incolla.ts` tiene solo le parole, il corsivo, il grassetto e il sottolineato e incolla un capoverso alla volta, con un Invio in mezzo: il testo nuovo prende l'aspetto della tesi. Vale per Ctrl+V e per «Incolla» del tasto destro. Un pezzo copiato dalla tesi stessa resta a SuperDoc, che conserva anche le note.
+
+## Aggiornare SuperDoc
+
+La versione è fissata in `package.json`. Prima di cambiarla vanno provati con file veri: aprire e salvare senza modifiche (le parti del .docx devono restare identiche), una correzione accanto a un'immagine, un commento dopo una nota, una risposta, una parola in grassetto con un Invio prima, due capoversi incollati a metà di un altro, la vista del telefono. Fra la 2.30 e la 2.37 quella vista non manda a capo il testo.
 
 ## Telefono
 
-Sotto i 640 px il testo va a capo da sé (`layout: "web"`) ed è grande; «A−» e «A+» lo cambiano. In questa vista SuperDoc non colora revisioni e commenti, non apre quello che si tocca e non mostra le note: lo fanno `src/style.css` e `src/telefono.ts`. Il file salvato non cambia.
+Sotto i 640 px il testo va a capo da sé (`layout: "web"`) ed è grande; «A−» e «A+» lo cambiano. In questa vista SuperDoc non apre quello che si tocca e non mostra le note: lo fa `src/telefono.ts`; i colori di revisioni e commenti sono in `src/style.css`. Il file salvato non cambia.
 
 I messaggi accettati arrivano solo dalle origini del portale (`src/protocol.ts`), più quelle in `VITE_PORTAL_ORIGINS` al momento della build. `vercel.json` limita chi può incorniciare la pagina.
 

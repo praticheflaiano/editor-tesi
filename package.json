@@ -12,11 +12,12 @@
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
-    "superdoc": "2.23.0"
+    "fflate": "0.8.4",
+    "superdoc": "2.43.1"
   },
   "devDependencies": {
     "@types/node": "22.18.0",
     "typescript": "5.9.3",
-    "vite": "8.3.4"
+    "vite": "8.3.8"
   }
 }

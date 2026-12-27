@@ -29,7 +29,7 @@ export function originAllowed(origin: string, extra: string[] = []) {
 export const MAX_DOCX_BYTES = 80 * 1024 * 1024
 
 /** `versione` 2: il portale sa delle modifiche non salvate e chiede lui prima di chiudere. */
-export type OpenMessage = { type: "apri"; versione: number; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" }
+export type OpenMessage = { type: "apri"; versione: number; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" | "lettura" }
 export type SavedMessage = { type: "salvato" } | { type: "errore"; messaggio: string }
 
 /** Un messaggio «apri» valido dal portale, oppure null. Il .docx deve essere uno ZIP. */
@@ -43,7 +43,7 @@ export function readOpen(data: unknown): OpenMessage | null {
   if (head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 0x03 || head[3] !== 0x04) return null
   const nome = typeof message.nome === "string" ? message.nome.slice(0, 180) : "tesi.docx"
   const autore = typeof message.autore === "string" && message.autore.trim() ? message.autore.trim().slice(0, 120) : "Relatore"
-  const modo = message.modo === "modifica" ? "modifica" : "revisioni"
+  const modo = message.modo === "modifica" || message.modo === "lettura" ? message.modo : "revisioni"
   const versione = typeof message.versione === "number" ? message.versione : 1
   return { type: "apri", versione, file, nome, autore, modo }
 }

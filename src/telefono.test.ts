@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
+import { SUPERDOC_FILE } from "./superdoc.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 test("sotto il dito: prima il commento, poi la modifica", () => {
@@ -42,6 +43,8 @@ test("i riquadri si caricano al primo tocco, poi si apre quello toccato", async 
 })
 
 test("SuperDoc ha ancora le parti interne che servono al tocco", () => {
-  const source = readFileSync(new URL("../node_modules/superdoc/dist/superdoc.es.js", import.meta.url), "utf8")
-  for (const part of ["const reconcileCommentsFromV2 = (", "const reconcileTrackedChangesFromV2 = (", "const setActiveComment = (superdoc, id)"]) assert.ok(source.includes(part), part)
+  const chunks = new URL("../node_modules/superdoc/dist/chunks/", import.meta.url)
+  const file = readdirSync(chunks).find((name) => SUPERDOC_FILE.test(`/superdoc/dist/chunks/${name}`)) ?? ""
+  const source = readFileSync(new URL(file, chunks), "utf8")
+  for (const part of ["reconcileCommentsFromV2 = (", "reconcileTrackedChangesFromV2 = (", "setActiveComment = (superdoc, id)"]) assert.ok(source.includes(part), part)
 })

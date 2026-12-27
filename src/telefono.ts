@@ -1,6 +1,6 @@
 /**
  * Sul telefono la tesi si apre come testo che va a capo da sé (`viewOptions.layout: "web"`). In quella vista SuperDoc
- * 2.23.0 non carica i riquadri dei commenti e delle modifiche, e toccandoli non succede niente: qui si caricano al
+ * non carica i riquadri dei commenti e delle modifiche, e toccandoli non succede niente: qui si caricano al
  * primo tocco e si apre quello giusto. Lo stesso per il testo delle note. `commentsStore` non è fra le parti pubbliche: se cambia, il tocco non apre
  * nulla ma il testo, i commenti nuovi e il salvataggio restano a posto.
  */
