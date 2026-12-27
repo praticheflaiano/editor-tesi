@@ -8,7 +8,7 @@ Editor di file Word (.docx) usato dal **Portale Docenti** per correggere le tesi
 
 L'editor è una pagina statica. Non ha un server, non salva dati e non contiene chiavi. Il portale lo apre in un iframe e i due si parlano solo con `postMessage`:
 
-1. l'editor manda `{ type: "pronto", versione: 2, lettura: true }` alla finestra che lo contiene;
+1. l'editor manda `{ type: "pronto", versione: 2, lettura: true, mostra: true }` alla finestra che lo contiene;
 2. il portale risponde con `{ type: "apri", versione: 2, file: ArrayBuffer, nome, autore, modo: "revisioni" | "modifica" | "lettura" }`;
 3. con «Salva revisione» l'editor esporta il .docx e manda `{ type: "salva", file, nome }` **solo** all'origine che ha aperto il documento;
 4. il portale risponde `{ type: "salvato" }` oppure `{ type: "errore", messaggio }`;
@@ -18,6 +18,16 @@ L'editor è una pagina statica. Non ha un server, non salva dati e non contiene 
 Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conferma il portale prima di chiudere; con un portale più vecchio, che chiude e basta, chiede l'editor. Prima di preparare il file i commenti scritti e non confermati si confermano da soli.
 
 Se il file non si apre l'editor manda `{ type: "errore", messaggio }` al posto di `aperto`. Vale anche per un .docx con il testo tagliato a metà, che SuperDoc aprirebbe mostrandone solo la prima parte (`tagliato` in `src/superdoc.ts`).
+
+## Accanto alla tesi: mostrare un punto
+
+Il portale tiene l'editor a fianco delle schede della tesi (`apri` con `accanto: true`: spariscono «Chiudi» e la frase in fondo, i comandi stanno su una riga, e stringendo o allargando il riquadro resta in vista il punto che si leggeva). Un clic su una fonte, una nota o un consiglio manda `{ type: "mostra", id, frase, titolo }`; l'editor porta lì la pagina, evidenzia il punto e risponde `{ type: "mostrato", id, esito: "trovato" | "pezzo" | "assente" }`, senza testo della tesi.
+
+- Ordine di ricerca (`src/mostra.ts`): la nota con quel numero e quel testo («12 Ivi, p. 4»); la frase intera nel corpo; la nota che la contiene tutta; un suo pezzo di sei parole, o di tre se il capoverso è quello appena corretto (`ritoccato`: restano almeno tre parole su cinque); la nota con quel testo e il numero più vicino. Il testo di una casella (le didascalie accanto alle figure) il motore lo trova ma non lo mostra: si passa al punto successivo, e se non c'è altro la risposta è `assente`. Fra più punti uguali non si va mai all'indice; con `titolo: true` si va al titolo del capitolo.
+- `frase`: al massimo 600 caratteri, cercata alla lettera, mai come espressione regolare. Vale solo dalla finestra e dall'origine che hanno aperto il file.
+- L'evidenza è solo sullo schermo: non entra nel file, non fa partire `modificato`, se ne va al primo clic nel testo.
+- Se il riquadro è stretto all'apertura (fino a 640 px) la tesi va a capo da sé e le note si leggono soltanto. Quando si allarga fino a 740 px l'editor la riapre in pagina, con le correzioni fatte e nello stesso punto (`toPage` in `src/main.ts`), e le note si correggono. Senza correzioni riparte dal file arrivato: salvato, resta identico.
+- `mostra: true` nel messaggio «pronto» dice al portale che l'editor lo sa fare. Un portale che non lo conosce lo ignora; un portale nuovo con un editor vecchio resta al lettore di prima.
 
 ## Sola lettura
 

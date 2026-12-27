@@ -7,6 +7,7 @@ import { controllaBattitura, eBattitura, eCorrezionePersa } from "./battitura.ts
 import { fedele } from "./esporta.ts"
 import { daIncollare, dallaTesi, type Nodo, type Riga } from "./incolla.ts"
 import { ITALIANO } from "./italiano.ts"
+import { mostratore, readShow, tornaInPagina, type Richiesta } from "./mostra.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
 import { COMANDI_TOLTI, menuCorto, nonAperto, tagliato } from "./superdoc.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
@@ -46,6 +47,12 @@ let busy: Promise<void> | null = null
 let writtenMeanwhile = false
 /** Chi aspetta la prossima modifica del documento. */
 let onNextChange: (() => void) | null = null
+
+/** Il punto chiesto dalle Fonti (`mostra.ts`): vale solo per il documento aperto adesso. */
+let pointer: ReturnType<typeof mostratore> | null = null
+let asked = 0
+/** L’ultimo punto trovato e ancora evidenziato: se la tesi si reimpagina lo si ritrova. */
+let shown: Richiesta | null = null
 
 function say(text: string) {
   status.textContent = text
@@ -127,6 +134,8 @@ function open(message: OpenMessage) {
   tracking.checked = message.modo === "revisioni"
   reading = message.modo === "lettura"
   document.body.classList.toggle("lettura", reading)
+  document.body.classList.toggle("accanto", message.accanto)
+  if (message.accanto) keepPlace()
   mount(
     message.file,
     () => {
@@ -143,6 +152,7 @@ function open(message: OpenMessage) {
 function mount(file: ArrayBuffer, onReady: () => void, onFailure: () => void) {
   editor?.destroy()
   editor = null
+  pointer = null
   const pane = document.getElementById("editor") as HTMLElement
   pane.style.visibility = ""
   noteBox.hidden = true
@@ -254,6 +264,39 @@ async function reopen(at: { block: string; offset: number } | null, again: strin
   }
   changes += 1
   say(done ? "Sei andato a capo: clicca dove vuoi continuare" : `Clicca nel testo e ${again}`)
+}
+
+/**
+ * Aperta in un riquadro stretto la tesi va a capo da sé, senza pagine e senza note da correggere, e SuperDoc non sa cambiare
+ * vista: quando il riquadro si allarga si riapre com’è adesso, in pagina e nello stesso punto.
+ */
+async function toPage() {
+  const pane = document.getElementById("editor") as HTMLElement
+  const point = shown
+  const top = pane.getBoundingClientRect().top
+  const first = [...pane.querySelectorAll<HTMLElement>("[data-block-id]")].find((block) => block.getBoundingClientRect().bottom > top)?.dataset.blockId
+  const before = status.textContent ?? ""
+  say("Un momento, preparo la pagina intera…")
+  await confirmDrafts()
+  // Senza correzioni si riapre il file arrivato: salvandolo resta identico.
+  const file = dirty ? faithful(await exportFile()) : original.slice().buffer
+  if (dirty) original = new Uint8Array(file.slice(0))
+  await new Promise<void>((resolve, reject) =>
+    mount(file, resolve, () => {
+      if (dirty) {
+        saving = true
+        tellPortal({ type: "salva", file, nome: fileName })
+      }
+      reject(new Error("Il documento non si riapre"))
+    }),
+  )
+  say(before)
+  // Prima che il documento abbia le sue misure lo scorrimento non resta: si riprova un poco.
+  for (let wait = 0; !point && first && pane.scrollTop < 2 && wait < 10; wait += 1) {
+    await editor!.ui.viewport.scrollIntoView({ target: { kind: "text", blockId: first, range: { start: 0, end: 0 } }, block: "start", behavior: "instant" } as never).catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  if (point) setTimeout(() => shown === point && showAgain(), 0)
 }
 
 /** Manda al motore un Invio o un pezzo da incollare e aspetta che entri. */
@@ -387,6 +430,89 @@ async function save() {
   }
 }
 
+const reflowed = () => Boolean(document.querySelector(".superdoc--web-layout"))
+const besideSheet = () => document.body.classList.contains("accanto")
+/** Nel testo che va a capo le note si leggono e basta; chiudendo la scheda del portale la tesi torna in pagina (`toPage`). */
+const NOTE_HINT = " Per correggerla chiudi la scheda a sinistra."
+
+/** Porta in vista il punto chiesto e risponde come è andata, senza rimandare testo della tesi. */
+async function showPoint({ id, frase, titolo }: Richiesta) {
+  asked = id
+  await busy
+  if (!editor || reading || asked !== id) return
+  pointer ??= mostratore(editor as unknown as Parameters<typeof mostratore>[0], reflowed)
+  const { esito, nota } = await pointer.mostra(frase, titolo, () => asked === id).catch(() => ({ esito: "assente" as const, nota: null }))
+  if (asked !== id) return
+  shown = esito === "assente" ? null : { id, frase, titolo }
+  // Nella vista a capo le note non sono sulla pagina: accanto al numerino evidenziato se ne legge il testo.
+  noteBox.hidden = !(nota && reflowed())
+  if (!noteBox.hidden) noteBody.textContent = `Nota ${nota!.numero}: ${nota!.testo}${besideSheet() ? NOTE_HINT : ""}`
+  tellPortal({ type: "mostrato", id, esito })
+}
+
+/** Rimette in vista l’ultimo punto, se il docente non si è mosso da lì. Uno chiesto intanto viene dopo, e vale lui. */
+function showAgain() {
+  if (shown && asked === shown.id) void showPoint(shown)
+}
+
+/** Stringendo o allargando il riquadro la pagina cambia zoom e il punto che si leggeva se ne andava: lo si rimette. */
+let placeKept = false
+function keepPlace() {
+  if (placeKept) return
+  placeKept = true
+  const pane = document.getElementById("editor") as HTMLElement
+  let width = pane.clientWidth
+  let ratio = 0
+  let hidden = false
+  let restoring: ReturnType<typeof setInterval> | undefined
+  const stop = () => {
+    clearInterval(restoring)
+    restoring = undefined
+  }
+  pane.addEventListener("scroll", () => {
+    if (!restoring && pane.clientWidth === width) ratio = pane.scrollTop / pane.scrollHeight
+  })
+  let widening: ReturnType<typeof setTimeout> | undefined
+  /** Si aspetta che il docente lasci la maniglia, e che non ci sia altro in corso. */
+  const widen = () => {
+    clearTimeout(widening)
+    if (!tornaInPagina(pane.clientWidth, reflowed())) return
+    widening = setTimeout(() => {
+      if (busy || saving || !ready) return widen()
+      stop()
+      if (tornaInPagina(pane.clientWidth, reflowed())) occupy(toPage(), "Non riesco a mostrare la pagina intera. Salva la revisione, poi ricarica la pagina.")
+    }, 500)
+  }
+  new ResizeObserver(() => {
+    widen()
+    // Nascosto misura zero: quando torna alla stessa larghezza è rimasto dov’era, ma l’evidenza può essersene andata.
+    const back = hidden && pane.clientWidth === width
+    hidden = !pane.clientWidth
+    if (back) setTimeout(showAgain, 300)
+    if (hidden || pane.clientWidth === width) return
+    width = pane.clientWidth
+    stop()
+    let left = 15
+    restoring = setInterval(() => {
+      pane.scrollTop = ratio * pane.scrollHeight
+      if ((left -= 1) > 0) return
+      stop()
+      // Il rapporto è una stima: con molte figure, stringendo tanto, il punto resterebbe fuori di poco.
+      showAgain()
+    }, 100)
+  }).observe(pane)
+  // Appena il docente si muove da sé, si smette di rimetterlo.
+  for (const type of ["wheel", "pointerdown", "touchstart"])
+    pane.addEventListener(
+      type,
+      () => {
+        stop()
+        shown = null
+      },
+      { passive: true },
+    )
+}
+
 window.addEventListener("message", (event) => {
   if (event.source !== window.parent || !originAllowed(event.origin, allowed)) return
   const opened = readOpen(event.data)
@@ -399,6 +525,8 @@ window.addEventListener("message", (event) => {
   }
   if (event.origin !== portal) return
   if (isSaveRequest(event.data)) return void save()
+  const show = readShow(event.data)
+  if (show) return void showPoint(show)
   const saved = readSaved(event.data)
   if (!saved) return
   saveEnded()
@@ -460,13 +588,18 @@ for (const type of ["keydown", "beforeinput", "paste"]) {
     true,
   )
 }
+// L’evidenza di un punto se ne va al primo clic nel testo: lì il docente sta già correggendo.
+document.getElementById("editor")?.addEventListener("pointerdown", () => {
+  shown = null
+  pointer?.togli()
+})
 // Il tasto destro nel testo buttava il commento che si stava scrivendo: prima si conferma.
 document.addEventListener("contextmenu", () => void confirmDrafts(), true)
 // Nel testo che va a capo da sé (telefono) SuperDoc non apre una nota, un commento o una modifica quando li si tocca.
 document.addEventListener("click", async ({ target }) => {
   const note = target instanceof Element ? target.closest<HTMLElement>(".superdoc--web-layout [data-v2-note-ref]")?.dataset.v2NoteRef : null
   if (editor && note) {
-    noteBody.textContent = await noteText(editor as unknown as ReviewOwner, note)
+    noteBody.textContent = (await noteText(editor as unknown as ReviewOwner, note)) + (besideSheet() ? NOTE_HINT : "")
     noteBox.hidden = false
     return
   }
@@ -500,5 +633,5 @@ if (window.parent === window) {
     'Da solo non apre file.</p><p>Il codice è libero (AGPL-3.0): <a href="https://github.com/praticheflaiano/editor-tesi">github.com/praticheflaiano/editor-tesi</a>.</p></div>'
 } else {
   // Il messaggio non contiene dati: qualsiasi finestra può sapere che l'editor è pronto.
-  window.parent.postMessage({ type: "pronto", versione: 2, lettura: true }, "*")
+  window.parent.postMessage({ type: "pronto", versione: 2, lettura: true, mostra: true }, "*")
 }
