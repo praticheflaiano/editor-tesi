@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
-import { confermaConUnClic, menuCorto, SUPERDOC_FILE } from "./superdoc.ts"
+import { confermaConUnClic, menuCorto, nonAperto, SUPERDOC_FILE } from "./superdoc.ts"
 
 const chunks = new URL("../node_modules/superdoc/dist/chunks/", import.meta.url)
 const file = readdirSync(chunks).find((name) => SUPERDOC_FILE.test(`/superdoc/dist/chunks/${name}`)) ?? ""
@@ -37,4 +37,14 @@ test("di «Incolla» ne resta una, e passa da noi", () => {
   assert.equal(items.length, 1)
   items[0].onSelect?.()
   assert.equal(incollato, 1)
+})
+
+test("un file che non si apre si dice al portale; un avviso, la barra o un link no", () => {
+  const error = new Error("prova")
+  // Come arrivano da SuperDoc 2.43.1 con uno zip spezzato: prima il guasto, poi la sua diagnosi.
+  assert.ok(nonAperto({ error, code: "source-load-failed", documentId: "1", editor: undefined }))
+  assert.ok(nonAperto({ error, stage: "document-init", document: null }))
+  assert.ok(!nonAperto({ error, diagnosticCode: "PARSE_ERROR", diagnosticStage: "parse", severity: "error", internalCode: "x", message: "x" }))
+  assert.ok(!nonAperto({ error, originalError: error, itemName: "zoom" }))
+  assert.ok(!nonAperto({ error, source: "hyperlinks.onActivate" }))
 })

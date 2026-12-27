@@ -8,7 +8,7 @@ import { fedele } from "./esporta.ts"
 import { daIncollare, dallaTesi, type Nodo, type Riga } from "./incolla.ts"
 import { ITALIANO } from "./italiano.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
-import { COMANDI_TOLTI, menuCorto } from "./superdoc.ts"
+import { COMANDI_TOLTI, menuCorto, nonAperto } from "./superdoc.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
@@ -31,6 +31,8 @@ let fileName = "tesi.docx"
 let original = new Uint8Array()
 let author = ""
 let ready = false
+/** Sola lettura (`modo: "lettura"`): la tesi si guarda soltanto. Barre, salvataggio e chiusura sono del portale (`style.css`). */
+let reading = false
 let dirty = false
 let saving = false
 /** Cambia a ogni modifica: dice se si è scritto ancora mentre il file partiva. */
@@ -77,7 +79,7 @@ async function readChanges() {
 }
 
 function changed() {
-  if (!ready) return
+  if (!ready || reading) return
   typing.entrato()
   onNextChange?.()
   void readChanges().catch(() => {})
@@ -123,6 +125,8 @@ function open(message: OpenMessage) {
   author = message.autore
   original = new Uint8Array(message.file)
   tracking.checked = message.modo === "revisioni"
+  reading = message.modo === "lettura"
+  document.body.classList.toggle("lettura", reading)
   mount(
     message.file,
     () => {
@@ -136,7 +140,7 @@ function open(message: OpenMessage) {
   )
 }
 
-function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => void) {
+function mount(file: ArrayBuffer, onReady: () => void, onFailure: () => void) {
   editor?.destroy()
   noteBox.hidden = true
   typing.entrato()
@@ -144,14 +148,27 @@ function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => voi
   formati = new Map()
   read = null
   // Una pagina intera, su un telefono, verrebbe con le lettere alte 8 px: lì il testo va a capo sulla larghezza che c’è.
-  const phone = window.matchMedia("(max-width: 640px)").matches
+  // In sola lettura no: lì si guarda proprio la pagina, e A+ la ingrandisce.
+  const reflow = !reading && window.matchMedia("(max-width: 640px)").matches
+  // SuperDoc può dire due volte che il file non si apre: si risponde una volta sola, e mai dopo averlo aperto.
+  let answered = false
+  const failed = () => {
+    if (answered) return
+    answered = true
+    onFailure()
+  }
   editor = new SuperDoc({
     selector: "#editor",
-    toolbar: "#toolbar",
+    ...(reading ? {} : { toolbar: "#toolbar" }),
     document: new File([file], fileName, {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     }),
-    documentMode: tracking.checked ? "suggesting" : "editing",
+    documentMode: reading ? "viewing" : tracking.checked ? "suggesting" : "editing",
+    // I commenti e le modifiche che lo studente ha lasciato nel file si vedono, come in Word.
+    viewing: { comments: true, trackedChanges: "markup" },
+    allowSelectionInViewMode: true,
+    // In sola lettura nulla torna al portale: una risposta a un commento, o una modifica accettata, andrebbe persa.
+    ...(reading ? { interaction: { comments: { level: "read" }, trackedChanges: { allowDecisions: false } } } : {}),
     user: { name: author },
     locale: "it",
     translations: { it: ITALIANO },
@@ -164,12 +181,13 @@ function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => voi
       search: { replaceControls: false },
       contextMenu: { menuProvider: (_context, sections) => menuCorto(sections, (selector) => document.querySelector<HTMLElement>(selector), () => void pasteFromMenu()) },
     },
-    viewOptions: { layout: phone ? "web" : "print" },
+    viewOptions: { layout: reflow ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
-    zoom: phone ? { mode: "manual", initial: 125 } : { mode: "fit-width", fitWidth: { min: 40, max: 125 } },
+    zoom: reflow ? { mode: "manual", initial: 125 } : { mode: "fit-width", fitWidth: { min: reading ? 20 : 40, max: 125 } },
     // Nessun dato esce dal browser: SuperDoc di suo manda un evento a ogni apertura (ingest.superdoc.dev).
     telemetry: { enabled: false },
     onReady: () => {
+      answered = true
       saveButton.disabled = false
       onReady()
       // SuperDoc può aggiornarsi da solo mentre finisce di aprire: non è una modifica del docente.
@@ -177,7 +195,9 @@ function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => voi
     },
     onEditorUpdate: changed,
     onException: (exception) => {
-      if (ready && eCorrezionePersa(exception)) typing.persa()
+      if (ready && !reading && eCorrezionePersa(exception)) typing.persa()
+      // Un file rovinato (zip spezzato, testo mancante) arriva qui, non in `onContentError`: il portale aspetterebbe a vuoto.
+      if (nonAperto(exception)) failed()
     },
     onZoomChange: reservePage,
     onViewportChange: reservePage,
@@ -185,7 +205,7 @@ function mount(file: ArrayBuffer, onReady: () => void, onContentError: () => voi
       if (type === "pending") setTimeout(focusNewComment, 200)
       if (["add", "update", "deleted", "resolved"].includes(type)) changed()
     },
-    onContentError,
+    onContentError: failed,
   })
 }
 
@@ -340,7 +360,7 @@ function faithful(saved: Uint8Array) {
 
 async function save() {
   await busy
-  if (!editor || saving) return
+  if (!editor || saving || reading) return
   saving = true
   saveButton.disabled = true
   say("Preparo il file Word…")
@@ -390,9 +410,9 @@ tracking.addEventListener("change", () => {
 document.addEventListener("input", (event) => {
   if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
-/** Il testo della tesi, non i commenti o i riquadri; `body` quando il cursore non c’è. */
+/** Il testo della tesi, non i commenti o i riquadri; `body` quando il cursore non c’è. In sola lettura non si scrive. */
 function onText(target: EventTarget | null) {
-  if (!(target instanceof Element)) return false
+  if (reading || !(target instanceof Element)) return false
   return target === document.body || Boolean(target.closest("#editor") && !target.closest("input, button, select, a, [data-sd-comment-text], .comments-dialog, .link-input-ctn"))
 }
 // Quello che si scrive sul testo, o a vuoto perché il cursore non c’è, deve cambiare il documento.
@@ -452,7 +472,12 @@ document.addEventListener("click", async ({ target }) => {
 document.getElementById("chiudi-nota")?.addEventListener("click", () => (noteBox.hidden = true))
 /** Un passo alla volta, senza uscire dalle misure in cui il testo si legge. */
 function resize(step: number) {
-  editor?.setZoom(Math.min(250, Math.max(75, editor.getZoom() + step)))
+  if (!editor) return
+  // In sola lettura una pagina intera su un telefono sta sotto il 50%: lì A− deve poterci tornare.
+  editor.setZoom(Math.min(250, Math.max(reading ? 25 : 75, editor.getZoom() + step)))
+  // Il centro della pagina resta al centro del riquadro.
+  const pane = document.getElementById("editor") as HTMLElement
+  if (reading) setTimeout(() => (pane.scrollLeft = (pane.scrollWidth - pane.clientWidth) / 2), 100)
 }
 smaller.addEventListener("click", () => resize(-25))
 larger.addEventListener("click", () => resize(25))
@@ -468,5 +493,5 @@ if (window.parent === window) {
     'Da solo non apre file.</p><p>Il codice è libero (AGPL-3.0): <a href="https://github.com/praticheflaiano/editor-tesi">github.com/praticheflaiano/editor-tesi</a>.</p></div>'
 } else {
   // Il messaggio non contiene dati: qualsiasi finestra può sapere che l'editor è pronto.
-  window.parent.postMessage({ type: "pronto", versione: 2 }, "*")
+  window.parent.postMessage({ type: "pronto", versione: 2, lettura: true }, "*")
 }

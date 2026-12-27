@@ -8,14 +8,20 @@ Editor di file Word (.docx) usato dal **Portale Docenti** per correggere le tesi
 
 L'editor è una pagina statica. Non ha un server, non salva dati e non contiene chiavi. Il portale lo apre in un iframe e i due si parlano solo con `postMessage`:
 
-1. l'editor manda `{ type: "pronto", versione: 2 }` alla finestra che lo contiene;
-2. il portale risponde con `{ type: "apri", versione: 2, file: ArrayBuffer, nome, autore, modo: "revisioni" | "modifica" }`;
+1. l'editor manda `{ type: "pronto", versione: 2, lettura: true }` alla finestra che lo contiene;
+2. il portale risponde con `{ type: "apri", versione: 2, file: ArrayBuffer, nome, autore, modo: "revisioni" | "modifica" | "lettura" }`;
 3. con «Salva revisione» l'editor esporta il .docx e manda `{ type: "salva", file, nome }` **solo** all'origine che ha aperto il documento;
 4. il portale risponde `{ type: "salvato" }` oppure `{ type: "errore", messaggio }`;
 5. l'editor manda anche `aperto`, `modificato` (alla prima modifica dopo l'apertura o dopo un salvataggio, compreso un commento appena scritto) e `chiudi`;
 6. il portale può mandare `{ type: "salva-ora" }`: vale come «Salva revisione».
 
 Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conferma il portale prima di chiudere; con un portale più vecchio, che chiude e basta, chiede l'editor. Prima di preparare il file i commenti scritti e non confermati si confermano da soli.
+
+Se il file non si apre l'editor manda `{ type: "errore", messaggio }` al posto di `aperto`.
+
+## Sola lettura
+
+Con `modo: "lettura"` il portale mostra la tesi impaginata, con i commenti e le modifiche che ci sono già, senza poterla cambiare: restano la pagina intera (anche sul telefono), «A−», «A+» e il collegamento al codice, che la licenza richiede. Non si scrive, non si risponde ai commenti, non si accettano modifiche e non parte nessun `modificato` o `salva`. `lettura: true` nel messaggio «pronto» dice al portale che l'editor lo sa fare: uno più vecchio aprirebbe la tesi da correggere. Un portale che non conosce il campo lo ignora e continua a correggere come prima.
 
 ## Testi in italiano
 

@@ -63,3 +63,11 @@ function press(target: Pressable | null) {
  * `document-mode`: la scelta fra revisioni e modifica diretta sta nella barra dell’editor, con parole sue.
  */
 export const COMANDI_TOLTI = ["ai", "image", "table-of-contents", "watermark", "page-number", "measurement-unit", "ruler", "formatting-marks", "comments-layout", "document-mode"] as const
+
+/**
+ * Se quello che arriva a `onException` prima dell’apertura dice che il file non si apre. I guai della barra e dei link non contano;
+ * le diagnosi nemmeno: ripetono un guasto già detto, o parlano di un documento che si apre lo stesso.
+ */
+export function nonAperto(exception: object) {
+  return !["diagnosticCode", "itemName", "source"].some((field) => field in exception)
+}

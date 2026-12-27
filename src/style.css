@@ -16,7 +16,7 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
 #editor .superdoc:not(.superdoc--web-layout) .superdoc__layers { flex: none; width: var(--pagina, auto); }
 /* SuperDoc scrive i commenti e il menu del tasto destro a 11-14 px: troppo piccoli per chi legge a fatica. */
 .comments-dialog .comment, .comments-dialog .comment-body, .comments-dialog .change-type, .comments-dialog .tracked-change-text,
-.comments-dialog .user-name, .comments-dialog .superdoc-field, .comments-dialog .sd-button { font-size: 16px !important; line-height: 1.45; }
+.comments-dialog .user-name, .comments-dialog .superdoc-field, .comments-dialog .show-more-toggle, .comments-dialog .sd-button { font-size: 16px !important; line-height: 1.45; }
 .comments-dialog .reply-actions .sd-button { padding-inline: 12px !important; white-space: nowrap; }
 .comments-dialog .user-timestamp, .comments-dialog .user-bg { font-size: 14px !important; }
 .v2-context-menu { max-height: calc(100dvh - 16px); overflow-y: auto; font-size: 16px !important; }
@@ -57,3 +57,9 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
   .lettere button { min-height: 44px; min-width: 48px; }
   .piede { font-size: 14px; padding: 4px 10px; }
 }
+/* Sola lettura (il riquadro della tesi nel portale): resta la pagina, con A−/A+ in un angolo e il collegamento al codice (licenza AGPL). */
+.lettura :is(#stato, .modo, #salva, #chiudi, #toolbar, .piede span) { display: none; }
+.lettura .piede { padding: 2px 12px; }
+.lettura .barra { position: fixed; right: 12px; bottom: 40px; z-index: 5; padding: 0; background: none; border: 0; }
+.lettura .lettere { display: flex; }
+.lettura .lettere button { min-width: 48px; min-height: 48px; box-shadow: 0 1px 6px rgb(0 0 0 / 25%); }
