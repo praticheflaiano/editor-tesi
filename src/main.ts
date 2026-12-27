@@ -2,9 +2,11 @@ import "superdoc/style.css"
 import "./style.css"
 import { SuperDoc } from "superdoc"
 
-import { anchorCommentsRight, type CommentEditor } from "./commenti.ts"
+import { controllaBattitura, eBattitura, eCorrezionePersa } from "./battitura.ts"
+import { fedele } from "./esporta.ts"
+import { ITALIANO } from "./italiano.ts"
 import { extraOrigins, isSaveRequest, originAllowed, readOpen, readSaved, type OpenMessage } from "./protocol.ts"
-import { CLIC_NEL_TESTO, COMANDI_TOLTI, menuItaliano, TESTI_BARRA, TESTI_RICERCA } from "./superdoc-italiano.ts"
+import { COMANDI_TOLTI, menuCorto } from "./superdoc.ts"
 import { noteText, openReview, touchedId, type ReviewOwner } from "./telefono.ts"
 
 const status = document.getElementById("stato") as HTMLParagraphElement
@@ -13,6 +15,7 @@ const closeButton = document.getElementById("chiudi") as HTMLButtonElement
 const tracking = document.getElementById("revisioni") as HTMLInputElement
 const smaller = document.getElementById("rimpicciolisci") as HTMLButtonElement
 const larger = document.getElementById("ingrandisci") as HTMLButtonElement
+const lost = document.getElementById("non-entrata") as HTMLElement
 const noteBox = document.getElementById("nota") as HTMLElement
 const noteBody = document.getElementById("testo-nota") as HTMLParagraphElement
 const allowed = extraOrigins(import.meta.env.VITE_PORTAL_ORIGINS)
@@ -22,6 +25,8 @@ let portal: string | null = null
 /** Il portale chiede lui prima di chiudere; uno più vecchio chiude e basta, e allora chiede l’editor. */
 let portalAsks = false
 let fileName = "tesi.docx"
+/** Il file come è arrivato: chi salva lo ritrova uguale dove non ha toccato nulla. */
+let original = new Uint8Array()
 let ready = false
 let dirty = false
 let saving = false
@@ -38,8 +43,11 @@ function tellPortal(message: Record<string, unknown>, transfer: Transferable[] =
   if (portal) window.parent.postMessage(message, portal, transfer)
 }
 
+const typing = controllaBattitura((show) => (lost.hidden = !show))
+
 function changed() {
   if (!ready) return
+  typing.entrato()
   changes += 1
   if (dirty) return
   dirty = true
@@ -63,7 +71,7 @@ async function confirmDrafts() {
 
 /** Dal secondo commento in poi SuperDoc apre il riquadro senza metterci il cursore: si scriveva a vuoto. */
 function focusNewComment() {
-  if (document.activeElement?.matches("textarea")) return
+  if (document.activeElement?.matches("[data-sd-comment-text]")) return
   const fields = [...document.querySelectorAll<HTMLTextAreaElement>("textarea[data-sd-comment-text]")]
   fields.reverse().find((field) => field.offsetParent && !field.value)?.focus()
 }
@@ -80,7 +88,9 @@ function reservePage() {
 function open(message: OpenMessage) {
   editor?.destroy()
   noteBox.hidden = true
+  typing.entrato()
   fileName = message.nome
+  original = new Uint8Array(message.file)
   ready = false
   tracking.checked = message.modo === "revisioni"
   // Una pagina intera, su un telefono, verrebbe con le lettere alte 8 px: lì il testo va a capo sulla larghezza che c’è.
@@ -93,14 +103,16 @@ function open(message: OpenMessage) {
     }),
     documentMode: tracking.checked ? "suggesting" : "editing",
     user: { name: message.autore },
+    locale: "it",
+    translations: { it: ITALIANO },
     modules: {
-      toolbar: { texts: TESTI_BARRA, excludeItems: COMANDI_TOLTI },
       // Sul telefono la colonna dei commenti toglierebbe tutto lo spazio al testo: lì un commento si apre toccandolo.
       comments: { layout: "auto", responsive: { breakpoint: 900 } },
     },
     ui: {
-      search: { strings: TESTI_RICERCA, replaceControls: false },
-      contextMenu: { menuProvider: (_context, sections) => menuItaliano(sections, (selector) => document.querySelector<HTMLElement>(selector)) },
+      toolbar: { excludeItems: COMANDI_TOLTI },
+      search: { replaceControls: false },
+      contextMenu: { menuProvider: (_context, sections) => menuCorto(sections, (selector) => document.querySelector<HTMLElement>(selector)) },
     },
     viewOptions: { layout: phone ? "web" : "print" },
     // La pagina si stringe alla larghezza che c’è. Al 125% il testo si legge bene e i commenti ci stanno accanto.
@@ -108,7 +120,6 @@ function open(message: OpenMessage) {
     // Nessun dato esce dal browser: SuperDoc di suo manda un evento a ogni apertura (ingest.superdoc.dev).
     telemetry: { enabled: false },
     onReady: () => {
-      anchorCommentsRight(editor?.activeEditor as unknown as CommentEditor | null)
       saveButton.disabled = false
       say(message.nome)
       tellPortal({ type: "aperto" })
@@ -116,6 +127,9 @@ function open(message: OpenMessage) {
       setTimeout(() => (ready = true), 300)
     },
     onEditorUpdate: changed,
+    onException: (exception) => {
+      if (ready && eCorrezionePersa(exception)) typing.persa()
+    },
     onZoomChange: reservePage,
     onViewportChange: reservePage,
     onCommentsUpdate: ({ type }: { type: string }) => {
@@ -134,6 +148,15 @@ function saveEnded() {
   saveButton.disabled = false
 }
 
+/** Se il file ha qualcosa di inatteso parte com’è: una revisione salvata vale più di una ripulita. */
+function faithful(saved: Uint8Array) {
+  try {
+    return fedele(saved, original).slice().buffer
+  } catch {
+    return saved.slice().buffer
+  }
+}
+
 async function save() {
   if (!editor || saving) return
   saving = true
@@ -148,7 +171,7 @@ async function save() {
     if (!(await confirmDrafts())) return failed("C’è un commento ancora aperto: confermalo o annullalo, poi salva.")
     exported = changes
     const blob = await editor.export({ triggerDownload: false, commentsType: "external", isFinalDoc: false })
-    const file = await blob.arrayBuffer()
+    const file = faithful(new Uint8Array(await blob.arrayBuffer()))
     say("Salvo la revisione nel portale…")
     tellPortal({ type: "salva", file, nome: fileName }, [file])
   } catch {
@@ -186,15 +209,19 @@ tracking.addEventListener("change", () => {
 document.addEventListener("input", (event) => {
   if (event.target instanceof Element && event.target.closest("[data-sd-comment-text]")) changed()
 })
-// Dopo un clic nel testo il cursore resta lì, anche se quel clic ha chiuso il riquadro di un commento.
-document.addEventListener(
-  "pointerdown",
-  ({ target, button }) => {
-    const inText = button === 0 && target instanceof Element && target.closest(".superdoc__sub-document") && !target.closest(".comments-dialog")
-    document.getElementById("editor")?.toggleAttribute(CLIC_NEL_TESTO, Boolean(inText))
-  },
-  true,
-)
+// Quello che si scrive sul testo, o a vuoto perché il cursore non c’è, deve cambiare il documento.
+for (const type of ["keydown", "beforeinput", "paste"]) {
+  document.addEventListener(
+    type,
+    (event) => {
+      const { target } = event
+      if (!(target instanceof Element)) return
+      const onText = target === document.body || (target.closest("#editor") && !target.closest("input, button, select, a, [data-sd-comment-text], .comments-dialog, .link-input-ctn"))
+      if (ready && onText && eBattitura(event as KeyboardEvent)) typing.scritto()
+    },
+    true,
+  )
+}
 // Il tasto destro nel testo buttava il commento che si stava scrivendo: prima si conferma.
 document.addEventListener("contextmenu", () => void confirmDrafts(), true)
 // Nel testo che va a capo da sé (telefono) SuperDoc non apre una nota, un commento o una modifica quando li si tocca.

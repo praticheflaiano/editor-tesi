@@ -1,0 +1,32 @@
+import assert from "node:assert/strict"
+import { readdirSync, readFileSync } from "node:fs"
+import test from "node:test"
+
+import { confermaConUnClic, menuCorto, SUPERDOC_FILE } from "./superdoc.ts"
+
+const chunks = new URL("../node_modules/superdoc/dist/chunks/", import.meta.url)
+const file = readdirSync(chunks).find((name) => SUPERDOC_FILE.test(`/superdoc/dist/chunks/${name}`)) ?? ""
+
+test("un clic fuori dal riquadro conferma il commento invece di cancellarlo", () => {
+  const source = readFileSync(new URL(file, chunks), "utf8")
+  assert.match(confermaConUnClic(source), /if \(hasTextContent\.value\) handleAddComment\(\);\n\s+else cancelComment/)
+  assert.throws(() => confermaConUnClic(source.replace("cancelComment(proxy.$superdoc);", "altro();").replace("cancelComment(proxy.$superdoc);", "altro();")), /SuperDoc è cambiato/)
+})
+
+test("dal menu del tasto destro spariscono le voci che non servono; una voce nuova resta", () => {
+  const voce = (id: string) => ({ id, label: id, disabled: true })
+  const menu = menuCorto([{ id: "a", items: [voce("cut"), voce("novita"), voce("insert-bookmark")] }, { id: "b", items: [voce("insert-text-ai")] }], () => null)
+  assert.deepEqual(menu, [{ id: "a", items: [voce("cut"), voce("novita")] }])
+})
+
+test("«Commenta» e «Inserisci un link» premono il comando in pagina, non aprono le finestre di SuperDoc", () => {
+  const presses: string[] = []
+  const find = (selector: string) => ({ dispatchEvent: (event: Event) => presses.push(`${selector} ${event.type}`) > 0 })
+  globalThis.MouseEvent ??= Event as unknown as typeof MouseEvent
+  const sections = [{ id: "a", items: ["comment", "insert-link"].map((id) => ({ id, label: id, disabled: false })) }]
+  const items = menuCorto(sections, find)[0].items as Array<{ id: string; onSelect?: () => void }>
+  assert.ok(items.every((item) => item.id.startsWith("portale-")))
+  items[0].onSelect?.()
+  assert.ok(presses.includes(".tools-item mousedown"))
+  assert.deepEqual(menuCorto(sections, () => null), [], "senza il comando in pagina la voce sparisce")
+})

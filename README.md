@@ -19,19 +19,34 @@ Le modifiche non salvate le conoscono tutti e due. Con `versione: 2` chiede conf
 
 ## Testi in italiano
 
-La barra, la ricerca e il menu del tasto destro si traducono con la configurazione di SuperDoc. Il resto è in inglese nel suo codice: `vite.config.ts` lo corregge durante la build con le tabelle di `src/superdoc-italiano.ts`, che contengono anche la correzione del commento perso con un clic fuori dal riquadro. Dopo un aggiornamento di SuperDoc la build si ferma se un testo non c'è più.
+SuperDoc accetta una lingua nuova con `locale` e `translations`: i testi sono in `src/italiano.ts`. Dopo un aggiornamento un test elenca quelli che mancano o che non servono più.
 
-Dal menu del tasto destro mancano le voci sulle tabelle che aprono finestre solo in inglese: gli stessi comandi sono nella barra, in «Modifica la tabella». «Commenta» e «Inserisci un link» premono il fumetto a lato e il «Link» della barra, per lo stesso motivo.
+`src/superdoc.ts` toglie dal menu del tasto destro e dalla barra i comandi che a chi corregge non servono. «Commenta» e «Inserisci un link» del menu premono il fumetto a lato e il «Link» della barra. Una sola correzione al codice di SuperDoc, applicata da `vite.config.ts` durante la build: un clic fuori dal riquadro conferma il commento che si sta scrivendo, invece di cancellarlo. Se un aggiornamento cambia quel punto la build si ferma.
 
-SuperDoc non avvisa di alcune modifiche (elenchi, link, note, stili): la build aggiunge il segnale, altrimenti il portale lascerebbe uscire senza chiedere.
+## Il file salvato
 
-## Commenti e note
+Chi apre e salva senza toccare nulla deve ritrovare lo stesso documento. `src/esporta.ts` confronta il file preparato da SuperDoc con quello aperto e, nel solo testo dell'XML:
 
-SuperDoc 2.23.0 aggancia un commento un carattere più avanti per ogni nota che lo precede nel paragrafo. `src/commenti.ts` corregge la posizione prima che il commento venga creato. Dopo un aggiornamento di SuperDoc un test chiede di ricontrollare: se il difetto è stato risolto, la correzione va tolta.
+- toglie gli attributi e gli spazi dei nomi di SuperDoc, che Word non conosce;
+- lascia indipendenti i commenti che lo erano: le risposte vere, vecchie e nuove, restano risposte;
+- ridà alle due copie di un riquadro di testo lo stesso identificativo;
+- se la parte dei commenti è nuova, dichiara `mc:Ignorable`.
+
+Se qualcosa va storto parte il file di SuperDoc com'è: una revisione salvata vale più di una ripulita.
+
+## Quello che si scrive e non entra
+
+Con SuperDoc 2.23.0 una correzione accanto a un'immagine con il testo intorno poteva sparire: dopo ogni lettera il motore ricalcolava l'impaginazione per decine di secondi e intanto rifiutava i clic. Dalla 2.33.0 entra subito. Resta un avviso (`src/battitura.ts`): compare se si scrive e dopo 8 secondi il documento non è cambiato, e sparisce alla prima modifica che entra.
+
+Le pagine sullo schermo le compone SuperDoc e possono andare a capo in modo diverso da Word; il file salvato non ne risente. Lo dice una riga in fondo.
+
+## Aggiornare SuperDoc
+
+La versione è fissata in `package.json`. Prima di cambiarla vanno provati con file veri: aprire e salvare senza modifiche (le parti del .docx devono restare identiche), una correzione accanto a un'immagine, un commento dopo una nota, una risposta, la vista del telefono. Fra la 2.30 e la 2.37 quella vista non manda a capo il testo.
 
 ## Telefono
 
-Sotto i 640 px il testo va a capo da sé (`layout: "web"`) ed è grande; «A−» e «A+» lo cambiano. In questa vista SuperDoc non colora revisioni e commenti, non apre quello che si tocca e non mostra le note: lo fanno `src/style.css` e `src/telefono.ts`. Il file salvato non cambia.
+Sotto i 640 px il testo va a capo da sé (`layout: "web"`) ed è grande; «A−» e «A+» lo cambiano. In questa vista SuperDoc non apre quello che si tocca e non mostra le note: lo fa `src/telefono.ts`; i colori di revisioni e commenti sono in `src/style.css`. Il file salvato non cambia.
 
 I messaggi accettati arrivano solo dalle origini del portale (`src/protocol.ts`), più quelle in `VITE_PORTAL_ORIGINS` al momento della build. `vercel.json` limita chi può incorniciare la pagina.
 

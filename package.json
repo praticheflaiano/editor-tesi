@@ -12,7 +12,8 @@
     "test": "node --experimental-strip-types --test src/*.test.ts"
   },
   "dependencies": {
-    "superdoc": "2.23.0"
+    "fflate": "0.8.2",
+    "superdoc": "2.43.1"
   },
   "devDependencies": {
     "@types/node": "22.18.0",
