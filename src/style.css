@@ -57,6 +57,16 @@ body { margin: 0; background: #f4f2ec; color: #1c1c1c; display: flex; flex-direc
   .lettere button { min-height: 44px; min-width: 48px; }
   .piede { font-size: 14px; padding: 4px 10px; }
 }
+/* Il punto chiesto dalle Fonti: gli stessi colori del portale. Solo sullo schermo. */
+.punto { background: #bfdbfe !important; outline: 2px solid #1d4ed8; }
+/* Accanto a una scheda del portale lo spazio è poco: si esce dalle schede del portale e restano i comandi su una riga. */
+.accanto :is(#chiudi, .piede span) { display: none; }
+.accanto .piede { justify-content: flex-end; padding: 2px 12px; }
+.accanto .barra { flex-wrap: nowrap; gap: 8px; padding: 4px 10px; }
+.accanto .barra p { flex: 1 1 0; font-size: 16px; }
+.accanto .azioni { flex: none; gap: 8px; font-size: 16px; }
+.accanto .barra button { min-height: 44px; padding: 0 12px; font-size: 16px; }
+.accanto .modo { flex: none; min-height: 44px; white-space: nowrap; }
 /* Sola lettura (il riquadro della tesi nel portale): resta la pagina, con A−/A+ in un angolo e il collegamento al codice (licenza AGPL). */
 .lettura :is(#stato, .modo, #salva, #chiudi, #toolbar, .piede span) { display: none; }
 .lettura .piede { padding: 2px 12px; }

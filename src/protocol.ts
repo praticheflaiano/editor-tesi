@@ -28,8 +28,11 @@ export function originAllowed(origin: string, extra: string[] = []) {
 
 export const MAX_DOCX_BYTES = 80 * 1024 * 1024
 
-/** `versione` 2: il portale sa delle modifiche non salvate e chiede lui prima di chiudere. */
-export type OpenMessage = { type: "apri"; versione: number; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" | "lettura" }
+/**
+ * `versione` 2: il portale sa delle modifiche non salvate e chiede lui prima di chiudere. `accanto`: l’editor sta a fianco
+ * di una scheda del portale, non a tutto schermo.
+ */
+export type OpenMessage = { type: "apri"; versione: number; file: ArrayBuffer; nome: string; autore: string; modo: "revisioni" | "modifica" | "lettura"; accanto: boolean }
 export type SavedMessage = { type: "salvato" } | { type: "errore"; messaggio: string }
 
 /** Un messaggio «apri» valido dal portale, oppure null. Il .docx deve essere uno ZIP. */
@@ -45,7 +48,7 @@ export function readOpen(data: unknown): OpenMessage | null {
   const autore = typeof message.autore === "string" && message.autore.trim() ? message.autore.trim().slice(0, 120) : "Relatore"
   const modo = message.modo === "modifica" || message.modo === "lettura" ? message.modo : "revisioni"
   const versione = typeof message.versione === "number" ? message.versione : 1
-  return { type: "apri", versione, file, nome, autore, modo }
+  return { type: "apri", versione, file, nome, autore, modo, accanto: message.accanto === true }
 }
 
 /** Il portale chiede di salvare: il docente ha scelto «Salva ed esci». */

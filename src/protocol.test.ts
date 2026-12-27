@@ -32,6 +32,12 @@ test("un messaggio «apri» vale solo con un file ZIP e campi puliti", () => {
   assert.equal(readOpen({ type: "apri", file: zip(), autore: "" })?.autore, "Relatore")
 })
 
+test("«accanto» si legge solo se il portale lo dice con un vero sì", () => {
+  assert.equal(readOpen({ type: "apri", versione: 2, file: zip(), accanto: true })?.accanto, true)
+  assert.equal(readOpen({ type: "apri", versione: 2, file: zip(), accanto: "sì" })?.accanto, false)
+  assert.equal(readOpen({ type: "apri", versione: 2, file: zip() })?.accanto, false)
+})
+
 test("il portale può chiedere di salvare", () => {
   assert.ok(isSaveRequest({ type: "salva-ora" }))
   assert.ok(!isSaveRequest({ type: "salva" }))
