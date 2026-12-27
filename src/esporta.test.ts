@@ -89,7 +89,7 @@ test("le altre parti del file restano identiche e nello stesso ordine", () => {
 test("in un riquadro corretto dal docente la copia di riserva porta la stessa correzione, segnata", () => {
   const box = (para: string, scelta: string, riserva: string) =>
     `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing/><w:txbxContent><w:p w14:paraId="${para}">${scelta}</w:p></w:txbxContent></mc:Choice>` +
-    `<mc:Fallback><w:pict><w:txbxContent><w:p w14:paraId="${para}">${riserva}</w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`
+    `<mc:Fallback xmlns:v="urn:schemas-microsoft-com:vml"><w:pict><w:txbxContent><w:p w14:paraId="${para}">${riserva}</w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`
   const testo = (parola: string, altro = "") => `<w:r${altro}><w:t>${parola}</w:t></w:r>`
   const segnata = `${testo("Figura ")}<w:ins w:id="7" w:author="Prova">${testo("due")}</w:ins>`
   // AA non è toccato, BB è corretto, in CC le due copie dicevano già cose diverse.

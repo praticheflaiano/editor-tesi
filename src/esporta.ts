@@ -98,7 +98,7 @@ function withSameIds(saved: string, opened: string) {
   return text + saved.slice(from)
 }
 
-const FALLBACK = /(<mc:Choice\b(?:(?!<mc:|<w:txbxContent>)[\s\S])*<w:txbxContent>)((?:(?!<mc:|<\/?w:txbxContent>)[\s\S])*)(<\/w:txbxContent>(?:(?!<mc:Choice|<w:txbxContent>)[\s\S])*<mc:Fallback>(?:(?!<mc:|<w:txbxContent>)[\s\S])*<w:txbxContent>)((?:(?!<mc:|<\/?w:txbxContent>)[\s\S])*)(?=<\/w:txbxContent>)/g
+const FALLBACK = /(<mc:Choice\b(?:(?!<mc:|<w:txbxContent[\s>])[\s\S])*<w:txbxContent(?:\s[^>]*)?>)((?:(?!<mc:|<\/?w:txbxContent[\s>])[\s\S])*)(<\/w:txbxContent>(?:(?!<mc:Choice|<w:txbxContent[\s>])[\s\S])*<mc:Fallback(?:\s[^>]*)?>(?:(?!<mc:|<w:txbxContent[\s>])[\s\S])*<w:txbxContent(?:\s[^>]*)?>)((?:(?!<mc:|<\/?w:txbxContent[\s>])[\s\S])*)(?=<\/w:txbxContent>)/g
 
 const paragraphs = (xml: string) => [...xml.matchAll(/<w:p(?=\s)[^>]*?\sw14:paraId="([^"]*)"/g)].map((match) => match[1]).join()
 
